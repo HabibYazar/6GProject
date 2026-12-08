@@ -423,6 +423,23 @@ export default function RunTimeline() {
                   {data?.summary?.anomalies_configured} fault(s) staged, none fired
                 </div>
               )}
+              {Object.keys(data?.summary?.metric_health ?? {}).length > 0 && (
+                <div
+                  className="flex items-center gap-1.5 text-[10px] text-amber-400"
+                  title={Object.entries(data?.summary?.metric_health ?? {})
+                    .map(([name, h]) => [
+                      name,
+                      `${h.dropped} rejected sample(s)`,
+                      ...Object.values(h.caveats ?? {}),
+                    ].join(': ')).join(' / ')}
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>
+                    {Object.keys(data?.summary?.metric_health ?? {}).length}
+                    {' '}KPM metric(s) have caveats or rejected samples
+                  </span>
+                </div>
+              )}
               {freshCount > 0 && (
                 <div
                   className="flex items-center gap-1.5 text-[10px] text-zinc-500"
@@ -679,7 +696,20 @@ export default function RunTimeline() {
             <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(frame?.measurements ?? {}).map(([name, s]) => (
                 <div key={name} className="flex items-center justify-between gap-2 border-b border-zinc-900 py-0.5">
-                  <span className="truncate font-mono text-[9px] text-zinc-500">{name}</span>
+                  <span className="truncate font-mono text-[9px] text-zinc-500">
+                    {frame?.metric_health?.[name] && (
+                      <span
+                        className="mr-1 cursor-help text-amber-400"
+                        title={[
+                          `${frame?.metric_health?.[name]?.dropped ?? 0} rejected sample(s)`,
+                          ...Object.values(frame?.metric_health?.[name]?.caveats ?? {}),
+                        ].join(' | ')}
+                      >
+                        ⚠
+                      </span>
+                    )}
+                    {name}
+                  </span>
                   <span className="shrink-0 font-mono text-[10px] text-zinc-300">
                     {num(s.mean, 2)}
                     <span className="ml-1 text-zinc-600">({num(s.min, 1)}–{num(s.max, 1)})</span>
@@ -687,6 +717,14 @@ export default function RunTimeline() {
                 </div>
               ))}
             </div>
+            {Object.entries(frame?.metric_health ?? {})
+              .filter(([, h]) => h.all_dropped)
+              .map(([name, h]) => (
+                <div key={name} className="mt-1 text-[10px] text-amber-400">
+                  <AlertTriangle className="mr-1 inline h-3 w-3" />
+                  {name}: all {h.dropped} sample(s) rejected; no mean shown
+                </div>
+              ))}
           </div>
         </>
       )}

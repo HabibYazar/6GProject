@@ -37,6 +37,7 @@ import math
 import statistics
 
 import window_model as wm
+from kpm_health import clean_samples, caveats_for
 from ns3_bridge import _noise_floor_dbm, _re_spreading_db, spectral_overlap
 
 UE_HEIGHT_DEFAULT_M = 1.5
@@ -1704,6 +1705,23 @@ def frame(params: dict, tick: int, sim_t: float,
     for pw in cell_power:
         samples.setdefault("PEE.AvgPower", []).append(round(pw, 1))
         samples.setdefault("PEE.Energy", []).append(round(pw * win, 1))
+    # Preserve the counter provenance as well as filtering corrupted samples.
+    # Some engine counters have caveats even when no sample was dropped.
+    metric_health: dict[str, dict] = {}
+    for name, values in list(samples.items()):
+        kept, dropped = clean_samples(name, values)
+        notes = caveats_for((name,))
+        if dropped or notes:
+            entry = {"dropped": dropped, "caveats": notes}
+            if dropped and not kept:
+                entry["all_dropped"] = True
+            metric_health[name] = entry
+        if dropped:
+            if kept:
+                samples[name] = kept
+            else:
+                del samples[name]
+
     measurements = {
         name: {"count": len(v), "min": round(min(v), 2), "max": round(max(v), 2),
                "mean": round(sum(v) / len(v), 2)}
@@ -1713,6 +1731,7 @@ def frame(params: dict, tick: int, sim_t: float,
         "type": "frame", "tick": tick, "sim_t": round(sim_t, 2),
         "tier": "B",
         "measurements": measurements,
+        "metric_health": metric_health or None,
         "ue_ids": sorted(links),
         "ues": ue_rows,
         "cells": cell_rows,

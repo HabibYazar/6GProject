@@ -760,6 +760,15 @@ export interface SimFrameCell {
   sleep_pct?: number | null;
 }
 
+/** Per-counter health. The presence of caveats does not necessarily mean
+ * that values were removed; dropped counts only rejected samples. */
+export interface MetricHealth {
+  dropped: number;
+  all_dropped?: boolean;
+  all_dropped_frames?: number;
+  caveats?: Record<string, string>;
+}
+
 export interface SimFrame {
   type: string;
   tick: number;
@@ -778,6 +787,7 @@ export interface SimFrame {
   /** Which cells reported new KPM in this frame. */
   kpm_fresh_cells?: number[];
   measurements: Record<string, { count: number; min: number; max: number; mean: number }>;
+  metric_health?: Record<string, MetricHealth> | null;
   ues: SimFrameUe[];
   cells: SimFrameCell[];
   slices: Record<string, number>;
@@ -836,6 +846,7 @@ export interface SimRunDataset extends SimRunBrief {
         anomaly_events?: string[];
         anomalies_configured?: number;
         anomalies_fired?: number;
+        metric_health?: Record<string, MetricHealth> | null;
       } & Record<string, unknown>)
     | null;
   status_lines: string[];

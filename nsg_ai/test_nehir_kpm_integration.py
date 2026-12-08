@@ -132,7 +132,7 @@ class KPMHealthIntegrationTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["tier"], "fast")
-        self.assertEqual(job.await_args.kwargs["tier"], "fast")
+        self.assertEqual(job.call_args.kwargs["tier"], "fast")
 
     def test_08_api_rejects_unknown_tier(self):
         cfg = example_config(42)
@@ -153,7 +153,7 @@ class KPMHealthIntegrationTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["tier"], "slow")
-        self.assertEqual(job.await_args.kwargs["tier"], "slow")
+        self.assertEqual(job.call_args.kwargs["tier"], "slow")
 
 
 if __name__ == "__main__":

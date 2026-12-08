@@ -759,6 +759,18 @@ export interface SimFrameCell {
   sleep_pct?: number | null;
 }
 
+/** Per-metric KPM sample health for one window. A `null` metric or a `null`
+ *  `metric_health` object means "checked and clean"; a value means wrapped or
+ *  underflowed samples were dropped before the min/max/mean in `measurements`
+ *  were computed. The numbers shown are already cleaned, but the metric as a
+ *  whole is suspect - `clean_samples` in nsg_ai/kpm_health.py did the drop. */
+export interface MetricHealth {
+  dropped: number;
+  all_dropped?: boolean;
+  caveats?: Record<string, string>;
+  [key: string]: unknown;
+}
+
 export interface SimFrame {
   type: string;
   tick: number;
@@ -777,6 +789,8 @@ export interface SimFrame {
   /** Which cells reported new KPM in this frame. */
   kpm_fresh_cells?: number[];
   measurements: Record<string, { count: number; min: number; max: number; mean: number }>;
+  /** Per-metric sample health: `null`/absent = clean or not checked. */
+  metric_health?: Record<string, MetricHealth> | null;
   ues: SimFrameUe[];
   cells: SimFrameCell[];
   slices: Record<string, number>;
@@ -835,6 +849,7 @@ export interface SimRunDataset extends SimRunBrief {
         anomaly_events?: string[];
         anomalies_configured?: number;
         anomalies_fired?: number;
+        metric_health?: Record<string, MetricHealth> | null;
       } & Record<string, unknown>)
     | null;
   status_lines: string[];

@@ -1,7 +1,7 @@
-"""Tier B: a KPM frame stream with no ns-3 under it.
+﻿"""Tier B: a KPM frame stream with no ns-3 under it.
 
-The fast tier's job is to answer the same question Tier A answers — what do
-this scenario's counters look like — without stepping a discrete-event
+The fast tier's job is to answer the same question Tier A answers â€” what do
+this scenario's counters look like â€” without stepping a discrete-event
 simulator 4000 times per reported second. `window_model` does the per-window
 physics; this supplies it with a scenario and turns its output into frames
 shaped exactly like the ones the real engine's bridge emits, so the same
@@ -13,7 +13,7 @@ it clamps counts to the validated envelope, recentres the whole scene, pushes
 UEs out of buildings and off base stations, and only then hands ns-3 a list of
 positions. Reading the config instead would compare two different scenarios
 and call the difference model error. Taking the params means the geometry is
-identical by construction — the same clamps, the same evictions, the same
+identical by construction â€” the same clamps, the same evictions, the same
 coordinates the engine is given.
 
 WHAT THIS TIER DOES NOT HAVE, stated here rather than discovered later:
@@ -27,7 +27,7 @@ WHAT THIS TIER DOES NOT HAVE, stated here rather than discovered later:
   - **Path loss is the estimator's** 3GPP-UMa-LOS log-distance form from
     `ns3_bridge._received_power_dbm`: no shadowing, no NLOS, no building
     terms. Tier A runs the full 3GPP spatial channel. This is the largest
-    remaining physical difference between the tiers and it is deliberate —
+    remaining physical difference between the tiers and it is deliberate â€”
     it is also where the 4000x came from.
 """
 from __future__ import annotations
@@ -41,16 +41,16 @@ from ns3_bridge import _noise_floor_dbm, _re_spreading_db, spectral_overlap
 
 UE_HEIGHT_DEFAULT_M = 1.5
 
-# ── 3GPP UMi Street Canyon, which is NOT what most runs use ─────────────────
-# THE CLAIM THAT USED TO BE HERE — "the launcher defaults to
-# --propScenario=umi" — IS FALSE, and it was false for the whole of Phase 2.
+# â”€â”€ 3GPP UMi Street Canyon, which is NOT what most runs use â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# THE CLAIM THAT USED TO BE HERE â€” "the launcher defaults to
+# --propScenario=umi" â€” IS FALSE, and it was false for the whole of Phase 2.
 # `schema.SimulationSettings.scenario` defaults to UMA_BUILDINGS, which
 # `main._PROP_SCENARIO` maps to `uma`; the `"umi"` in that lookup is the
 # fallback for a MISSING field, not the default. So every run this tier has
 # ever been compared against ran UMa, and this function computed UMi.
 #
 # It surfaced from reading the command line an actual run was launched with
-# — `--propScenario=uma` sits in it plainly — and not from reading any of
+# â€” `--propScenario=uma` sits in it plainly â€” and not from reading any of
 # the code, which is the same lesson [[nsg-numerology-fr1]] records.
 #
 # This path is kept and unchanged, because a config CAN select UMi and then
@@ -74,7 +74,7 @@ UE_HEIGHT_DEFAULT_M = 1.5
 #
 # THE HEIGHT ASSIGNMENT IS THE ENGINE'S, NOT THE SPECIFICATION'S.
 # `GetBsUtHeightsUmiStreetCanyon` reads `hBs = (heightA == 10) ? heightA :
-# heightB` — it identifies the base station by being exactly 10 m tall. Our
+# heightB` â€” it identifies the base station by being exactly 10 m tall. Our
 # cells stand at 25 m, so neither node matches and it returns hBs = 1.5,
 # hUt = 25: the UE and the mast swapped. ns-3 warns that the UT height is out
 # of range and carries on. The visible effect is the -0.3*(hUt - 1.5) term,
@@ -83,11 +83,13 @@ UE_HEIGHT_DEFAULT_M = 1.5
 UMI_SIGMA_LOS_DB = 4.0
 UMI_SIGMA_NLOS_DB = 7.82
 
+from kpm_health import clean_samples, caveats_for
+
 
 def _parse_buildings(spec: str) -> list[tuple]:
     """'xmin,xmax,ymin,ymax,zmin,zmax,wall,...' per ';'-separated record.
 
-    Only the box matters here — the wall material and the room grid feed the
+    Only the box matters here â€” the wall material and the room grid feed the
     engine's O2I loss, which this tier does not model because the platform
     evicts every UE from every building before the run
     (`main._push_out_of_buildings`), so every link is outdoor-to-outdoor.
@@ -156,8 +158,8 @@ def _tag(k: str) -> int:
         0.59439   0.586969   0.237114
 
     The in-process reproducibility test passed because it never crossed a
-    process boundary, and the promise in the docstring below — that a run
-    reproduces itself — was true only within one. Every tool that computed
+    process boundary, and the promise in the docstring below â€” that a run
+    reproduces itself â€” was true only within one. Every tool that computed
     Tier B in a separate run from the one it compared against was comparing
     two different realisations of the channel and calling the difference model
     error. The shadowing sigma is 4 to 7.8 dB, so that is up to 15 dB of
@@ -179,15 +181,15 @@ def _draw(*key) -> float:
     """A stable uniform [0,1) for one link.
 
     Shadowing and the LOS coin are random in the engine and fixed here, keyed
-    on the link. Tier B cannot reproduce WHICH UE the engine shadows — nothing
-    reproduces a different RNG stream — only the distribution. Making the draw
+    on the link. Tier B cannot reproduce WHICH UE the engine shadows â€” nothing
+    reproduces a different RNG stream â€” only the distribution. Making the draw
     deterministic at least means a Tier B run reproduces ITSELF, which a
-    criterion built on repeats depends on — see `_tag` for how long that was
+    criterion built on repeats depends on â€” see `_tag` for how long that was
     only half true.
 
     SplitMix64, not blake2b. The first version hashed `repr(key)` with a
     cryptographic digest, which is the obvious way to get a stable number and
-    cost 29% of the whole window in the profile — three draws per link per
+    cost 29% of the whole window in the profile â€” three draws per link per
     frame, 51,840 of them. Nothing here needs a hash to be hard to invert,
     only well distributed and reproducible, and SplitMix64 is both.
     """
@@ -209,7 +211,7 @@ def _draw_stream(n: int, *key) -> list[float]:
     `_draw` re-mixes the whole key on every call, which is the right shape
     when a link needs three numbers and the wrong one when it needs fifty:
     the condition mixture asks for `n_samples` draws per link per cell, and
-    at 36 UEs and 6 cells that is twenty thousand key-mixings a window —
+    at 36 UEs and 6 cells that is twenty thousand key-mixings a window â€”
     measured, the frame went from 2 ms to 46. Advancing a state is one
     multiply-xor chain instead of one per key element, and the sequence is
     just as reproducible because the state is still keyed.
@@ -239,7 +241,7 @@ def umi_path_loss_db(d2d: float, d3d: float, freq_ghz: float,
                      shadowing: bool = True) -> float:
     """One link's path loss: the LOS condition, its formula, then shadowing.
 
-    `los` overrides the coin when the geometry already decided — see
+    `los` overrides the coin when the geometry already decided â€” see
     `line_of_sight`.
     """
     d2d, d3d = max(1.0, d2d), max(1.0, d3d)
@@ -259,13 +261,13 @@ def umi_path_loss_db(d2d: float, d3d: float, freq_ghz: float,
     return pl + sigma * _gauss(_draw("sh1", *key), _draw("sh2", *key))
 
 
-# ── 3GPP UMa, which is what the reference scenario actually runs ─────────────
+# â”€â”€ 3GPP UMa, which is what the reference scenario actually runs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # FOUND BY READING THE LAUNCHED COMMAND LINE, not the source: the engine is
 # started with `--propScenario=uma`, and `main._PROP_SCENARIO` maps both UMa
 # and UMa-Buildings to it. The criterion's own scenario is UMA_BUILDINGS. So
 # this model computed UMi Street Canyon for the scenario every agreement
-# number was measured on, and the note above — "the launcher defaults to
-# --propScenario=umi" — was true of the DEFAULT and not of the run.
+# number was measured on, and the note above â€” "the launcher defaults to
+# --propScenario=umi" â€” was true of the DEFAULT and not of the run.
 #
 # TR 38.901 Table 7.4.1-1, as ns-3's ThreeGppUmaPropagationLossModel
 # implements it:
@@ -284,7 +286,7 @@ def umi_path_loss_db(d2d: float, d3d: float, freq_ghz: float,
 # `GetBsUtHeightsUmiStreetCanyon` identifies the base station by being exactly
 # 10 m tall, so our 25 m masts fall through and the UE and the mast swap. UMa's
 # reference base-station height IS 25 m, which is exactly what our cells are,
-# so the helper identifies them correctly however it is written — by the
+# so the helper identifies them correctly however it is written â€” by the
 # equality or by "the taller node is the BS", the answer is the same for this
 # geometry and no guess is needed.
 #
@@ -301,7 +303,7 @@ def umi_path_loss_db(d2d: float, d3d: float, freq_ghz: float,
 #
 # One number came out of that comparison worth keeping on its own: the two
 # engine captures of the SAME baseline scenario report 3,221,331 and
-# 5,694,297 bytes per UE — 1.77x apart, against a 0.5% repeat noise floor
+# 5,694,297 bytes per UE â€” 1.77x apart, against a 0.5% repeat noise floor
 # measured inside a single sweep. Different frame counts and different
 # capture dates, so any ratio quoted from one capture carries that much
 # uncertainty before the model is even involved.
@@ -339,7 +341,7 @@ def uma_path_loss_db(d2d: float, d3d: float, freq_ghz: float, h_bs: float,
         # `settings.shadowing_enabled` reaches ns-3 as `--shadowingEnabled`
         # and the slow tier has always honoured it. This tier added the
         # shadowing term unconditionally, so a config that switched it OFF
-        # got it anyway — and the two tiers then disagreed by 4 to 7.8 dB
+        # got it anyway â€” and the two tiers then disagreed by 4 to 7.8 dB
         # per link for a reason no comparison would have named.
         return pl
     return pl + sigma * _gauss(_draw("sh1", *key), _draw("sh2", *key))
@@ -358,7 +360,7 @@ def _parse_points(spec: str) -> list[tuple[float, float, float]]:
 
 
 # `SpectrumChannel::MaxLossDb`, as `run_scenario.sh` ships it. Above this
-# much PROPAGATION loss ns-3 does not deliver the transmission at all — no
+# much PROPAGATION loss ns-3 does not deliver the transmission at all â€” no
 # signal and, more to the point, no interference. The launcher's own comment
 # records the sweep: bit-identical down to 110 dB for ~2x the speed, and
 # breaking badly at 90.
@@ -377,7 +379,7 @@ def los_probability(d2d: float, scenario: str = "umi") -> float:
 # HOW OFTEN THE ENGINE RE-DRAWS LOS/NLOS. `channelCondUpdateMs` is a scenario
 # global defaulting to 100 ms, and the launcher never overrides it, so
 # `ThreeGppChannelConditionModel::UpdatePeriod` is 100 ms in every run this
-# platform has ever made. ns-3's own default is 0 — never update — which is
+# platform has ever made. ns-3's own default is 0 â€” never update â€” which is
 # what Tier B modelled: one coin per link, frozen for the whole run.
 #
 # It is not a detail. At the reference geometry a link's two branches are
@@ -385,7 +387,7 @@ def los_probability(d2d: float, scenario: str = "umi") -> float:
 # STEP FUNCTION, and P_LOS at 173 m is 0.16, which puts its standard
 # deviation at 24*sqrt(0.16*0.84) = 8.8 dB. Measured over the reference's
 # 36 UEs this one mechanism gives a per-UE SINR spread of 10.50 dB against
-# the engine's own per-transmission trace at 12.68 — where flat Rayleigh
+# the engine's own per-transmission trace at 12.68 â€” where flat Rayleigh
 # gives 5.57 and five previous closed forms all scored worse than that.
 COND_UPDATE_MS = 100.0
 
@@ -407,7 +409,7 @@ def _rx_dbm(tx_dbm: float, gnb: tuple, ue: tuple, freq_ghz: float, key,
         return tx_dbm - uma_path_loss_db(
             d2d, d3d, freq_ghz, gnb[2], ue[2] or UE_HEIGHT_DEFAULT_M, key, los,
             shadowing)
-    # h_ut as the ENGINE resolves it for UMi — see the note above. Our masts
+    # h_ut as the ENGINE resolves it for UMi â€” see the note above. Our masts
     # are not 10 m, so the helper hands the model the mast's height as the
     # UE's. UMa's reference height IS 25 m and the swap does not happen there.
     h_ut = gnb[2] if gnb[2] != 10.0 else (ue[2] or UE_HEIGHT_DEFAULT_M)
@@ -415,7 +417,7 @@ def _rx_dbm(tx_dbm: float, gnb: tuple, ue: tuple, freq_ghz: float, key,
                                      shadowing)
 
 
-# ── Per-cell carriers ────────────────────────────────────────────────────────
+# â”€â”€ Per-cell carriers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # Tier A runs ONE carrier. `scenario-zero` builds a single MmWaveHelper from a
 # single `--frequency` and `--bandwidth`, so `nsoran_params` has always taken
 # `base_stations[0].radio.band` for the whole scene and quietly flattened any
@@ -521,7 +523,7 @@ def array_gain_db(params: dict, cell: int) -> float:
     engine measures 92% on 64QAM. An 18 dB array is the difference.
 
     It is the LATTICE's gain only. The ELEMENT's pattern is `element_gain_db`
-    and applies to every link, served or not — see `_element_gain_toward`.
+    and applies to every link, served or not â€” see `_element_gain_toward`.
     """
     rows, cols = panel_spec(params, cell)[2:4]
     return wm.array_gain_db(rows, cols)
@@ -531,8 +533,8 @@ def _element_gain_toward(params: dict, cell: int, gnb: tuple,
                          ue: tuple) -> float:
     """The element's gain from this cell toward this UE.
 
-    Azimuth arrives in the CONFIG'S COMPASS CONVENTION — 0 = North, clockwise
-    — and the scenario converts it to ns-3's phi, which is measured from +x
+    Azimuth arrives in the CONFIG'S COMPASS CONVENTION â€” 0 = North, clockwise
+    â€” and the scenario converts it to ns-3's phi, which is measured from +x
     (East) counter-clockwise: `phi = 90 - compass`. Getting that backwards
     points every sector at its mirror image, which on a three-sector site is
     indistinguishable from a wiring bug until the throughput comes out wrong.
@@ -543,7 +545,7 @@ def _element_gain_toward(params: dict, cell: int, gnb: tuple,
     """
     phi, theta = _local_angles(params, cell, gnb, ue)
     # The beamwidths and the boresight gain are the model's compiled-in ones,
-    # not the panel spec's — see the note on `window_model.ELEMENT_HPBW_DEG`.
+    # not the panel spec's â€” see the note on `window_model.ELEMENT_HPBW_DEG`.
     return wm.element_gain_db(phi, min(180.0, max(0.0, theta)))
 
 
@@ -569,14 +571,14 @@ def _band_priority(bands: list) -> dict[int, int]:
     """Reselection priority per cell: the higher the carrier, the higher it ranks.
 
     TS 38.304 reselects on an ABSOLUTE PRIORITY per frequency, configured by
-    the operator, not on signal strength across bands — otherwise every UE
+    the operator, not on signal strength across bands â€” otherwise every UE
     lands on the low band, which propagates better, and the capacity layer
     sits empty. Operators configure it the other way round for exactly that
     reason: the wide high band carries the traffic and the low band is the
     coverage floor underneath it.
 
     Ranking by centre frequency is that convention, and it is a convention
-    rather than a measurement — a config that wants the opposite has no way to
+    rather than a measurement â€” a config that wants the opposite has no way to
     say so yet. It reproduces what the reference captures show: VIAVI's
     two-band runs put 4654 UE-reports on N77 against 979 on N28, 83% on the
     high band with the low band underneath.
@@ -587,7 +589,7 @@ def _band_priority(bands: list) -> dict[int, int]:
 def seed_of(params: dict, seed: int | None) -> int:
     """The realisation to draw. An explicit `seed` wins, because the
     comparison tools sweep it deliberately; otherwise it is the CONFIG'S
-    `random_seed`, which this tier used to ignore entirely — every scenario
+    `random_seed`, which this tier used to ignore entirely â€” every scenario
     drew realisation 0 however the user set the seed, while the slow tier
     honoured it as `--rngRun`."""
     if seed is not None:
@@ -612,7 +614,7 @@ def link_state(params: dict, positions: list | None = None,
 
     The array gain goes on the SERVING link only. An interfering cell's beam is
     pointed at its own UE, not at this one, and a phased array does not create
-    power — it moves it — so the average gain in an unrelated direction is 0 dB.
+    power â€” it moves it â€” so the average gain in an unrelated direction is 0 dB.
     That asymmetry is the whole reason a dense network still reaches 64QAM, and
     modelling the array as a flat gain on every link would cancel it out
     exactly and change nothing.
@@ -620,7 +622,7 @@ def link_state(params: dict, positions: list | None = None,
     Serving selection uses the gain too, which matters when panels differ: the
     strongest RAW signal is not the strongest link if one cell has a bigger
     array than another. Across BANDS it is priority first and strength second
-    — see `_band_priority`.
+    â€” see `_band_priority`.
 
     THE UPLINK IS NOT THE DOWNLINK WITH A SMALLER NUMBER. Three things change
     and they pull in opposite directions:
@@ -659,7 +661,7 @@ def link_state(params: dict, positions: list | None = None,
     ue_nf = params.get("ue_nf_db")
     gnb_nf = params.get("gnb_nf_db")
     ue_tx_dbm = float(params.get("ue_tx_dbm", 30.0))
-    # A per-cell noise rise, in dB — what a `noise_rise` anomaly injects and
+    # A per-cell noise rise, in dB â€” what a `noise_rise` anomaly injects and
     # what an interference source outside the model looks like from inside it.
     rise = [float(x) for x in str(params.get("noise_rise_db") or "").split(",")
             if x.strip()]
@@ -707,7 +709,7 @@ def link_state(params: dict, positions: list | None = None,
         #
         # The engine re-draws each link's LOS/NLOS condition every
         # `COND_UPDATE_MS`, so within one KPM window a link visits both
-        # states — and the two are 24 dB apart at this geometry. Tier B
+        # states â€” and the two are 24 dB apart at this geometry. Tier B
         # drew the coin once and kept it, which made a UE either LOS or
         # NLOS for the whole run: the population mean came out right and
         # every UE's VARIANCE came out as fading alone, which is the
@@ -715,7 +717,7 @@ def link_state(params: dict, positions: list | None = None,
         #
         # `_rx_dbm` still decides the condition when buildings are present,
         # because there the engine uses BuildingsChannelConditionModel and
-        # the geometry IS the condition — nothing re-draws.
+        # the geometry IS the condition â€” nothing re-draws.
         rx_los, rx_nlos, p_los = [], [], []
         for j, g in enumerate(gnbs):
             d2d = math.hypot(ue[0] - g[0], ue[1] - g[1])
@@ -729,7 +731,7 @@ def link_state(params: dict, positions: list | None = None,
                         boxes, scenario, shadowing, force_los=False)
             if directional:
                 # On EVERY link, serving or interfering, and on BOTH
-                # branches — a sector pointed away is 30 dB quieter
+                # branches â€” a sector pointed away is 30 dB quieter
                 # whichever way the condition coin lands.
                 eg = _element_gain_toward(params, j, g, ue)
                 a += eg
@@ -738,15 +740,15 @@ def link_state(params: dict, positions: list | None = None,
             rx_nlos.append(b)
             p_los.append(1.0 if fixed is True else 0.0 if fixed is False
                          else los_probability(d2d, scenario))
-        # The level the window reports is the mixture's, in dB — a UE that
+        # The level the window reports is the mixture's, in dB â€” a UE that
         # is LOS a sixth of the time is not an NLOS UE.
         rx = [p * a + (1.0 - p) * b
               for a, b, p in zip(rx_los, rx_nlos, p_los)]
         if not rx:
             continue
         # WHAT THE ENGINE CANNOT HEAR. `SpectrumChannel::MaxLossDb` drops a
-        # link outright above 110 dB of PROPAGATION loss — before any
-        # antenna gain, which is where ns-3 applies the cut — and the
+        # link outright above 110 dB of PROPAGATION loss â€” before any
+        # antenna gain, which is where ns-3 applies the cut â€” and the
         # launcher has shipped that since the pruning sweep. Tier B applied
         # none of it and summed interference from every cell in the scene.
         #
@@ -760,8 +762,8 @@ def link_state(params: dict, positions: list | None = None,
         # both, but the engine's 36 UEs are all attached and all reported,
         # so in ITS shadowing draw every serving link came in under the
         # cut. Tier B's draw is a different sample of the same
-        # distribution and the reference scenario sits right on the edge —
-        # several UEs land within 1 dB of 110 — so a symmetric cut drops
+        # distribution and the reference scenario sits right on the edge â€”
+        # several UEs land within 1 dB of 110 â€” so a symmetric cut drops
         # 13 of 36 UEs, and that alone swamps everything: measured, it
         # takes delivered volume from 1.06 to 2.36 against the engine,
         # because the survivors inherit the dropped UEs' airtime. Dropping
@@ -772,7 +774,7 @@ def link_state(params: dict, positions: list | None = None,
         heard = set(audible)
         # The UE's own panel. It is steered at the cell serving this UE, so
         # the serving link gets the whole 2x2 (6.02 dB) and an interferer
-        # gets whatever that same beam is worth in ITS direction — the same
+        # gets whatever that same beam is worth in ITS direction â€” the same
         # asymmetry as the gNB's array, from the other end of the link.
         u_rows, u_cols, u_dh, u_dv = ue_spec
         ue_peak = wm.array_gain_db(u_rows, u_cols)
@@ -789,7 +791,7 @@ def link_state(params: dict, positions: list | None = None,
                                max(1e-6, math.hypot(ddx, ddy))))))
         if not multiband:
             # One carrier: the serving choice cannot depend on the SINR of the
-            # cells it excludes, so only the winner's needs computing — plus
+            # cells it excludes, so only the winner's needs computing â€” plus
             # the cell the UE is already on, which the handover policy has to
             # be able to price.
             best = max(range(len(rx)), key=lambda j: rx[j] + gains[j])
@@ -825,7 +827,7 @@ def link_state(params: dict, positions: list | None = None,
         ul_mw.append([10 ** ((r - powers[j] + ue_tx_dbm) / 10)
                       for j, r in enumerate(rx)])
         # BOTH BRANCHES UPLINK TOO. The link is the same one, so it carries
-        # the same condition — and giving the downlink a condition mixture
+        # the same condition â€” and giving the downlink a condition mixture
         # while the uplink kept the frozen mean opened a gap the engine
         # does not have: its own trace puts UL-DL at -7.5 dB median with 10
         # of 36 UEs BETTER on the uplink, and a one-sided model read -11.7
@@ -857,11 +859,11 @@ def link_state(params: dict, positions: list | None = None,
                   "_interferers": interf_of[best],
                   "_noise_mw": noise[best],
                   "_pos": ue}
-    # ── THE MIXTURE ─────────────────────────────────────────────────────
+    # â”€â”€ THE MIXTURE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # Everything above answers "what is this link worth ON AVERAGE". The
     # engine's per-transmission trace says the average is a value the link
     # never takes: its SINR is a step function that jumps tens of dB, and
-    # two mechanisms make it jump — the LOS/NLOS condition re-drawing every
+    # two mechanisms make it jump â€” the LOS/NLOS condition re-drawing every
     # 100 ms, and which UE each neighbour's beam is pointing at. Both are
     # sampled here, because both need every UE's serving cell to be known
     # and that is only true once the loop above has finished.
@@ -897,11 +899,11 @@ def _condition_mixture(params: dict, out: dict, gnbs: list, powers: list,
         episodes and gone during its NLOS ones. That is the "a neighbour
         transmitting or not" term, worth up to 16.8 dB on the trace.
       * WHERE THE BEAM POINTS. A neighbour serves one of its own UEs and
-        its array gain toward this one follows — up to 50.6 dB on the
+        its array gain toward this one follows â€” up to 50.6 dB on the
         trace, and the largest of the three.
 
-    `n_samples` IS the window's condition epochs — `window_s / 100 ms`, ten
-    at the defaults — and that is not a speed compromise. The window
+    `n_samples` IS the window's condition epochs â€” `window_s / 100 ms`, ten
+    at the defaults â€” and that is not a speed compromise. The window
     averages over exactly that many draws, so sampling more estimates a
     distribution the window never realises: measured, n=10 puts the median
     per-UE spread at 15.64 dB against the engine's 15.22 while n=96 gives
@@ -925,7 +927,7 @@ def _condition_mixture(params: dict, out: dict, gnbs: list, powers: list,
     #
     # Measured against the engine's 14.4 a second: unfiltered 42, at the
     # shipped `rsrp_filter_coeff` of 4 nineteen, at 8 eight. Nothing
-    # fitted — the lever is at its own value.
+    # fitted â€” the lever is at its own value.
     _ho = ho_policy(params)
     a3_lin = 10 ** (_ho["a3_offset"] / 10)
     l3a = _ho["l3_alpha"]
@@ -936,7 +938,7 @@ def _condition_mixture(params: dict, out: dict, gnbs: list, powers: list,
     u_rows, u_cols, u_dh, u_dv = ue_spec
     ue_peak = wm.array_gain_db(u_rows, u_cols)
     n_cell = len(gnbs)
-    # (cell j steered at its UE k) toward victim i — built lazily, because
+    # (cell j steered at its UE k) toward victim i â€” built lazily, because
     # only the pairs that actually come up are ever asked for.
     ang: dict[tuple[int, int], tuple[float, float]] = {}
     af: dict[tuple[int, int, int], float] = {}
@@ -1032,7 +1034,7 @@ def _condition_mixture(params: dict, out: dict, gnbs: list, powers: list,
                 if b != cur and flt[b] > flt[cur] * a3_lin:
                     flips += 1
                     cur = b
-            # THE CUT IS ON THE INTERFERENCE, NOT ON THE ATTACHMENT — the
+            # THE CUT IS ON THE INTERFERENCE, NOT ON THE ATTACHMENT â€” the
             # same call as above, now per epoch. Skipping the epochs where
             # the serving link is out of range CONDITIONS the mean on the
             # link being good, and measured that put the per-UE mean at
@@ -1041,7 +1043,7 @@ def _condition_mixture(params: dict, out: dict, gnbs: list, powers: list,
             # they hung from was not.
             # WHETHER THIS UE IS REACHABLE AT ALL THIS EPOCH. Its own
             # serving link flips LOS/NLOS with everything else, and at
-            # this geometry the NLOS branch is often past MaxLossDb — so
+            # this geometry the NLOS branch is often past MaxLossDb â€” so
             # the UE is served during its LOS episodes and not otherwise.
             # That is what the engine's reports look like: 0 to 29 UEs a
             # frame of 36 configured, median 19, and only 29 distinct over
@@ -1097,7 +1099,7 @@ def _add_uplink(out: dict, ul_mw: list, gains: list, ov: list,
     """Fill in `sinr_ul_db`, once every UE's serving cell is known.
 
     The victim is a CELL and the interferers are the UEs of other cells, so
-    this cannot be done in the same pass as the downlink — a UE's uplink
+    this cannot be done in the same pass as the downlink â€” a UE's uplink
     interference depends on where the other UEs ended up attaching.
 
     A neighbour cell contributes the MEAN received power of its own members,
@@ -1107,7 +1109,7 @@ def _add_uplink(out: dict, ul_mw: list, gains: list, ov: list,
     member instead would model the worst slot as though it were every slot.
 
     Cost is O(cells x UEs) for the accumulation and O(UEs x cells) for the
-    sum, not O(UEs^2) — the per-cell means are shared by every victim.
+    sum, not O(UEs^2) â€” the per-cell means are shared by every victim.
 
     `ue_peak` is the UE's OWN array, and it belongs on the uplink signal by
     reciprocity: the same 2x2 panel that collects the downlink is pointed
@@ -1123,7 +1125,7 @@ def _add_uplink(out: dict, ul_mw: list, gains: list, ov: list,
         members.setdefault(l["cell"], []).append(index[imsi])
     heard_of = ul_heard if ul_heard is not None else [
         set(range(len(noise_ul))) for _ in out]
-    # mean_at[s][c] — mean uplink power reaching cell s from cell c's members.
+    # mean_at[s][c] â€” mean uplink power reaching cell s from cell c's members.
     mean_at: dict[int, dict[int, float]] = {}
     for s in range(len(noise_ul)):
         row = {}
@@ -1207,7 +1209,7 @@ def apply_faults(params: dict, sim_t: float,
                  win: float = 1.0) -> tuple[dict, bool]:
     """The config's scheduled anomalies, at this instant.
 
-    `gnb_faults` is "cell,start_s,duration_s,type,value" per fault — the
+    `gnb_faults` is "cell,start_s,duration_s,type,value" per fault â€” the
     same string the engine parses, so a scenario cannot mean one thing on
     one tier and another on the other. The four types:
 
@@ -1218,7 +1220,7 @@ def apply_faults(params: dict, sim_t: float,
 
     A fault counts for a window when it OVERLAPS it, not when it happens to
     straddle the instant the window closes. The point test looked right and
-    silently dropped every fault shorter than a window — including the whole
+    silently dropped every fault shorter than a window â€” including the whole
     of the slow tier's own fixture set, whose anomalies last 0.2 s against a
     1 s window here. What a window model genuinely cannot express is the
     sub-window EDGE: a fault covering 30% of a window is on for all of it,
@@ -1265,7 +1267,7 @@ def apply_faults(params: dict, sim_t: float,
     if rise:
         n = max(len(powers), max(rise) + 1)
         q["noise_rise_db"] = ",".join(f"{rise.get(j, 0.0):.1f}" for j in range(n))
-    # A cell that is OUT is not a quiet cell — same -200 dBm convention the
+    # A cell that is OUT is not a quiet cell â€” same -200 dBm convention the
     # RIC console uses for a cell an xApp switched off.
     if off:
         q["gnb_powers"] = ";".join(
@@ -1277,12 +1279,12 @@ def call_duty(params: dict, sim_t: float, win: float) -> dict[int, float]:
     """Each UE's ON fraction of this window, from its own call model.
 
     `ue_slices` carries 'qci,rate[,on_s,off_s,dist,proto]' per UE slot and
-    this tier read the QCI and nothing else — so `avg_call_duration_s`,
+    this tier read the QCI and nothing else â€” so `avg_call_duration_s`,
     `avg_idle_duration_s` and `call_distribution` were slow-only although
     their values were already sitting in the payload it parses.
 
     Phase is per UE, so six UEs on one call model are not all on the phone
-    at the same instant — which is the difference between a cell carrying
+    at the same instant â€” which is the difference between a cell carrying
     its mean load and a cell carrying all of it at once. Where the cycle is
     short against the window this comes out as a duty factor; where it is
     long the UE is simply on or off for whole windows, and both fall out of
@@ -1318,7 +1320,7 @@ def ho_policy(params: dict) -> dict:
     """The handover thresholds, off the payload.
 
     The tier picked the strongest cell every window, so a UE on a boundary
-    changed cell whenever the shadowing draw tipped — the engine does not,
+    changed cell whenever the shadowing draw tipped â€” the engine does not,
     and the fields that stop it were all reaching ns-3 and none reaching
     here:
 
@@ -1330,8 +1332,8 @@ def ho_policy(params: dict) -> dict:
                       one at all, -1000 meaning never
         qrxlevmin     the minimum level a cell may be camped on
 
-    A window model has no time-to-trigger — that is one of the per-TTI
-    mechanisms it structurally cannot express — so `ho_ttt_ms` stays with
+    A window model has no time-to-trigger â€” that is one of the per-TTI
+    mechanisms it structurally cannot express â€” so `ho_ttt_ms` stays with
     the slow tier. The LEVEL conditions it can express exactly.
     """
     def _f(k, d):
@@ -1346,7 +1348,7 @@ def ho_policy(params: dict) -> dict:
         "a3_entry": str(params.get("ho_a3_entry", "0")) in ("1", "True", "true"),
         "a2_db": _f("ho_a2_db", -1000.0),
         # Whether a handover can happen AT ALL. `NoAuto` leaves it to an
-        # xApp and `admit_handover=0` has the target cell refuse — two
+        # xApp and `admit_handover=0` has the target cell refuse â€” two
         # different reasons for the same outcome here, and the pair is how
         # you tell a mobility problem from a coverage one.
         "admit": (str(params.get("admit_handover", "1")) in ("1", "True", "true")
@@ -1356,7 +1358,7 @@ def ho_policy(params: dict) -> dict:
         # Threshold is the LOOSEST mode: no hysteresis on top of the margin.
         "threshold_mode": mode == "Threshold",
         # The L3 filter. `rsrp_filter_coeff` is the 3GPP k, and the filter
-        # weight is 1/2^(k/4) — 0.5 at the default 4. It is why an RRC does
+        # weight is 1/2^(k/4) â€” 0.5 at the default 4. It is why an RRC does
         # not chase a single bad sample, and without it this tier decided on
         # raw instantaneous RSRP.
         "l3_alpha": 2.0 ** (-_f("rsrp_filter_coeff", 4.0) / 4.0),
@@ -1372,8 +1374,8 @@ def ho_policy(params: dict) -> dict:
 def _select_cell(rx: list, gains: list, sinr_of: dict, prio: dict) -> int:
     """The highest-priority band this UE can actually be served on.
 
-    The gate is the MCS table's own edge — `mcs.link` returns `in_outage` when
-    even MCS 0 does not fit — so no threshold is invented here. A UE that
+    The gate is the MCS table's own edge â€” `mcs.link` returns `in_outage` when
+    even MCS 0 does not fit â€” so no threshold is invented here. A UE that
     cannot decode anything on the capacity layer falls to the next band down,
     and one that can decode nowhere takes the strongest cell it has, which is
     what the single-band model always did.
@@ -1441,7 +1443,7 @@ def slice_policy(params: dict) -> tuple[dict, dict, dict, dict]:
 
     `ue_slices` is 'qci,rate[,on,off,dist,proto]' per UE slot, UE-aligned;
     `slice_quotas` is 'qci:max:min:dedicated' per policy. The engine
-    partitions on the QCI, not on the slice label the UI shows — a config can
+    partitions on the QCI, not on the slice label the UI shows â€” a config can
     call two groups eMBB and uRLLC and hand the scheduler the same number.
     """
     tags: dict[int, int] = {}
@@ -1463,7 +1465,7 @@ def slice_policy(params: dict) -> tuple[dict, dict, dict, dict]:
                 if len(f) >= 3 and float(f[2]) > 0:
                     floor[int(float(f[0]))] = float(f[2])
                 # 'dedicated' is airtime the slice holds whether or not it
-                # has traffic — the one share that is NOT work-conserving,
+                # has traffic â€” the one share that is NOT work-conserving,
                 # and the field was parsed off the wire and dropped.
                 if len(f) >= 4 and float(f[3]) > 0:
                     ded[int(float(f[0]))] = float(f[3])
@@ -1473,7 +1475,7 @@ def slice_policy(params: dict) -> tuple[dict, dict, dict, dict]:
 
 
 def window_s(params: dict) -> float:
-    """How much airtime one report covers — `params['ind_period_s']`.
+    """How much airtime one report covers â€” `params['ind_period_s']`.
 
     NOT a constant. It is `settings.report_interval_ms`, it reaches ns-3 as
     `--indicationPeriodicity`, and it sets how many slots a counter is summed
@@ -1510,7 +1512,7 @@ def frame(params: dict, tick: int, sim_t: float,
     # Tier A's to express and the clamp would silently move a 30 kHz cell to
     # 60 kHz and double its block count.
     engine_clamp = not (params.get("gnb_bands") or "").strip()
-    # The config levers a window model can honour — the RLC buffer, the
+    # The config levers a window model can honour â€” the RLC buffer, the
     # AMC's BER target, a pinned MCS, the outage threshold, a one-direction
     # scheduler. All of them reached ns-3 and none reached this tier.
     knobs = wm.Knobs.of(params)
@@ -1527,8 +1529,8 @@ def frame(params: dict, tick: int, sim_t: float,
 
     # Each cell's duty in TIME, which is what makes its interference bursty.
     # Not its share of UE capacity: a backlogged cell with two UEs transmits
-    # in every slot just as a cell with twelve does — it serves fewer UEs per
-    # slot, not fewer slots — and is exactly as steady an interferer. Reading
+    # in every slot just as a cell with twelve does â€” it serves fewer UEs per
+    # slot, not fewer slots â€” and is exactly as steady an interferer. Reading
     # the UE count as the duty said the opposite and predicted 7.1 dB of
     # spread for the 10 MHz case where the engine measures 2.9.
     #
@@ -1540,7 +1542,7 @@ def frame(params: dict, tick: int, sim_t: float,
         # Each interferer arrives with the cell it came from, so its duty
         # cycle is looked up rather than positionally guessed. The old version
         # zipped a list of powers against a list of loads built by a different
-        # filter and padded the shortfall with 0.5 — with one band that was
+        # filter and padded the shortfall with 0.5 â€” with one band that was
         # merely fragile, and with cells on different carriers the two lists
         # are different lengths by construction.
         others = l.get("_interferers") or []
@@ -1559,7 +1561,7 @@ def frame(params: dict, tick: int, sim_t: float,
     ue_rows, cell_rows, cell_power = [], [], []
     # Cells switched OFF, as indices into the payload's cell order. A cell at
     # -200 dBm serves nobody, but "serves nobody" is an IDLE cell drawing
-    # 431 W — charging it that would have made an energy-saving action look
+    # 431 W â€” charging it that would have made an energy-saving action look
     # free of benefit, the mirror of the ghost draw the slow tier had.
     off = {int(c) for c in str(params.get("cells_off") or "").split(",")
            if c.strip().lstrip("-").isdigit()}
@@ -1579,7 +1581,7 @@ def frame(params: dict, tick: int, sim_t: float,
                             # The model computes its own spread per UE. An
                             # explicit decay_db OVERRIDES it, which is how the
                             # spread can be swept against the engine's own
-                            # histogram — until now the argument existed and
+                            # histogram â€” until now the argument existed and
                             # did nothing, because the computed value was
                             # passed regardless of what the caller asked for.
                             decay_db=(decay_db if decay_db is not None else
@@ -1636,7 +1638,7 @@ def frame(params: dict, tick: int, sim_t: float,
                             "band_mhz": round(bands[cell][0], 1)
                             if cell < len(bands) else None,
                             # Absent, not zero, when the uplink is not
-                            # modelled — see `_uplink_window`.
+                            # modelled â€” see `_uplink_window`.
                             **({"sinr_ul": round(u.sinr_ul_db, 1),
                                 "mcs_ul": u.mcs_ul, "tb_ul": u.tb_ul,
                                 "tb_ul_err": u.tb_ul_error,
@@ -1665,8 +1667,8 @@ def frame(params: dict, tick: int, sim_t: float,
                           "energy_j": round(pw * win, 1)})
 
     # Cells with NO UEs. `per_cell` is built from the links, so an empty cell
-    # — one switched off, one knocked out by a fault, one nobody happens to be
-    # near — had no row at all and simply DISAPPEARED from the console mid-run.
+    # â€” one switched off, one knocked out by a fault, one nobody happens to be
+    # near â€” had no row at all and simply DISAPPEARED from the console mid-run.
     # It is also the only cell a sleep state can help, so leaving it out left
     # the whole energy-saving lever invisible in the counter that measures it.
     n_cells = int(params.get("n_gnb") or 0) or len(bands)
@@ -1688,7 +1690,7 @@ def frame(params: dict, tick: int, sim_t: float,
     if idle_for is not None:
         for row in cell_rows:
             c = row["cell"] - wm_cell_base()
-            # IDLE MEANS NO SYMBOLS, not no UEs — the same test
+            # IDLE MEANS NO SYMBOLS, not no UEs â€” the same test
             # `cell_power_w` applies. A cell whose UEs are attached but
             # sending nothing draws the idle current and its sleep timer
             # runs; counting attachments instead kept the timer pinned at
@@ -1701,6 +1703,18 @@ def frame(params: dict, tick: int, sim_t: float,
     for pw in cell_power:
         samples.setdefault("PEE.AvgPower", []).append(round(pw, 1))
         samples.setdefault("PEE.Energy", []).append(round(pw * win, 1))
+    # --- KPM health: wrapped/underflowed samples dropped BEFORE stats ---
+    metric_health: dict = {}
+    for name in list(samples):
+        kept, dropped = clean_samples(name, samples[name])
+        if dropped:
+            entry = {"dropped": dropped, **caveats_for([name])}
+            if not kept:
+                del samples[name]
+                entry["all_dropped"] = True
+            else:
+                samples[name] = kept
+            metric_health[name] = entry
     measurements = {
         name: {"count": len(v), "min": round(min(v), 2), "max": round(max(v), 2),
                "mean": round(sum(v) / len(v), 2)}
@@ -1710,6 +1724,7 @@ def frame(params: dict, tick: int, sim_t: float,
         "type": "frame", "tick": tick, "sim_t": round(sim_t, 2),
         "tier": "B",
         "measurements": measurements,
+        "metric_health": metric_health or None,
         "ue_ids": sorted(links),
         "ues": ue_rows,
         "cells": cell_rows,
@@ -1720,7 +1735,7 @@ def frame(params: dict, tick: int, sim_t: float,
 
 
 def wm_cell_base() -> int:
-    """Cell ids in the engine's frames start at 2 — see partition_live.CELL_BASE."""
+    """Cell ids in the engine's frames start at 2 â€” see partition_live.CELL_BASE."""
     from partition_live import CELL_BASE
     return CELL_BASE
 
@@ -1728,7 +1743,7 @@ def wm_cell_base() -> int:
 def _l3_filter(links: dict, state: dict, alpha: float) -> None:
     """3GPP L3 filtering of every candidate's SINR, in place.
 
-    `Fn = (1 - a) * Fn-1 + a * Mn` with `a = 1/2^(k/4)` — TS 36.331 5.5.3.2.
+    `Fn = (1 - a) * Fn-1 + a * Mn` with `a = 1/2^(k/4)` â€” TS 36.331 5.5.3.2.
     Only the HANDOVER decision reads the filtered value; the throughput
     maths keeps the instantaneous one, because the filter is a property of
     the measurement report and not of the radio.
@@ -1745,7 +1760,7 @@ def _l3_filter(links: dict, state: dict, alpha: float) -> None:
             cand[j] = (rsrp, f, interf, noise)
         # IT DOES NOT RE-PICK THE SERVING CELL. This used to take the
         # argmax of the filtered level and write it into `l["cell"]`, which
-        # silently replaced `_select_cell` — and `_select_cell` is where
+        # silently replaced `_select_cell` â€” and `_select_cell` is where
         # reselection PRIORITY lives. On a two-band scene a plain argmax
         # moves every UE onto the low band, because 700 MHz propagates
         # better: measured on the energy-saving scenario, 133 of 150 UEs
@@ -1765,8 +1780,8 @@ def apply_ho_policy(links: dict, prev: dict, ho: dict) -> None:
     already has a serving cell: an RRC only hands over when a neighbour
     beats the serving cell by an offset plus hysteresis, and in the mmWave
     stack only once the serving cell has dropped below A2. Without that the
-    tier handed over on every shadowing wobble, and `ho_sinr_margin_db` —
-    a field an xApp tunes — did nothing here.
+    tier handed over on every shadowing wobble, and `ho_sinr_margin_db` â€”
+    a field an xApp tunes â€” did nothing here.
 
     Mutates `links` in place, and restores the WHOLE link record, because
     the serving cell decides interference, noise and RSRP downstream, not
@@ -1794,7 +1809,7 @@ def apply_ho_policy(links: dict, prev: dict, ho: dict) -> None:
             continue                      # the old cell is gone; take the new
         rsrp0, sinr0, interf0, noise0 = c
         if rsrp0 < ho["q_rx_lev_min_dbm"]:
-            continue                      # below the camp floor — it must leave
+            continue                      # below the camp floor â€” it must leave
         stay = False
         if ho["a2_db"] > -999.0 and sinr0 > ho["a2_db"]:
             stay = True                   # A2 not met: the UE is not measuring
@@ -1812,7 +1827,7 @@ def apply_ho_policy(links: dict, prev: dict, ho: dict) -> None:
 # THE BOX THE ENGINE WALKS IN. `scenario-zero` gives every UE a
 # `RandomWalk2dOutdoorMobilityModel` with `Bounds = Rectangle(0, maxXAxis,
 # 0, maxYAxis)` and both axes hardcoded to 4000, with the scene centred at
-# (2000, 2000) — which is the frame `nsoran_params` recentres into, so the
+# (2000, 2000) â€” which is the frame `nsoran_params` recentres into, so the
 # payload's coordinates are already in it.
 #
 # Tier B walked a straight bearing forever. Over the two simulated seconds
@@ -1825,7 +1840,7 @@ WALK_BOUNDS = (0.0, 4000.0, 0.0, 4000.0)
 
 # AND IT TURNS EVERY 30 METRES. `RandomWalk2dOutdoorMobilityModel` defaults
 # to `Mode = MODE_DISTANCE` with `Distance = 30.0`, and the scenario
-# overrides neither — so a UE draws a new direction every 30 m of travel.
+# overrides neither â€” so a UE draws a new direction every 30 m of travel.
 # That makes the walk DIFFUSIVE, which is what the scenario's own comment
 # means by "the random walk changes direction every leg and nets ~nothing":
 # net displacement grows with the square root of time, not with time. A
@@ -1861,8 +1876,8 @@ def _waypoint_paths(params: dict) -> dict[int, list[tuple]]:
 
     `;` per UE aligned with `ue_positions`, `|` per waypoint, each
     `x,y,z,t` with t the arrival time in seconds. The MODE is already
-    baked in by `_ue_waypoint_specs` — `once` emits the legs, `pingpong`
-    and `repeat` expand the cycle — so nothing here has to know about it.
+    baked in by `_ue_waypoint_specs` â€” `once` emits the legs, `pingpong`
+    and `repeat` expand the cycle â€” so nothing here has to know about it.
 
     The engine's own rule, from the scenario source: "A UE with a path
     gets a WaypointMobilityModel and TRAVERSES its route; a UE with an
@@ -1924,17 +1939,17 @@ def stream(params: dict, n: int | None = None,
            seed: int | None = None):
     """Consecutive windows, with the state that makes them differ.
 
-    `n` windows, or forever when it is None — a live session and a batch run
+    `n` windows, or forever when it is None â€” a live session and a batch run
     are the same computation and share this one implementation, so the RAN an
     xApp connects to cannot drift from the one a campaign measures.
 
     Two things carry across: the RLC queue, so congestion builds instead of
     resetting, and the UE positions, so serving cells change and handovers
-    happen. Neither existed before and their absence was visible — the queue
+    happen. Neither existed before and their absence was visible â€” the queue
     counter was a constant and the handover counter was a structural zero.
 
     `seed` picks a shadowing and LOS realisation. Tier B is deterministic
-    given one, and its output MOVES between them — the shadowing sigma is 4
+    given one, and its output MOVES between them â€” the shadowing sigma is 4
     to 7.8 dB, so a single draw is a sample and not an answer. Tier A's
     seed-to-seed spread has been measured since Phase 0; this is the same
     question asked of Tier B, and nothing had asked it.
@@ -2041,3 +2056,4 @@ def frames(params: dict, n: int,
     """`n` windows as a list. `stream` is the same thing without an end, and
     the two share one implementation so a session and a batch cannot drift."""
     return list(stream(params, n, demand_bps, decay_db, seed))
+

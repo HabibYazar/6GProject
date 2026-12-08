@@ -1,4 +1,4 @@
-# NSG AI Platform — the whole appliance, on one Docker host.
+﻿# NSG AI Platform â€” the whole appliance, on one Docker host.
 #
 #   cp .env.example .env      # fill NSG_DB_PASSWORD, NSG_AUTH_SECRET, the API key
 #   docker compose up -d --build
@@ -49,7 +49,7 @@ services:
     # NOT published, on purpose. These ports take a scenario payload whose
     # extra_args was a proven shell pass-through (a POST to :8090 ran a command
     # on the host). It is fixed, but the port has no authentication of its own,
-    # so the only thing that should be able to talk to it is the backend — which
+    # so the only thing that should be able to talk to it is the backend â€” which
     # reaches it over this network by service name.
     expose:
       - "8090"
@@ -75,7 +75,7 @@ services:
       # Engine addressing. The pool is a list of LIVE-bridge addresses and each
       # entry serves ONE run at a time (an instance has fixed /tmp paths that
       # would cross-contaminate concurrent runs), so more campaign throughput
-      # means more ENTRIES — see the `pool` profile below, not replicas of one.
+      # means more ENTRIES â€” see the `pool` profile below, not replicas of one.
       NSG_ENGINE_POOL: ${NSG_ENGINE_POOL:-engine:8091}
       NSG_NSORAN_LIVE: engine:8091
       NSG_NSORAN_URL: http://engine:8090
@@ -88,8 +88,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
-      # /auth/me answers without a token — it reports whether this deployment
-      # enforces auth — so it is a real readiness check, not a guess.
+      # /auth/me answers without a token â€” it reports whether this deployment
+      # enforces auth â€” so it is a real readiness check, not a guess.
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/auth/me"]
       interval: 10s
       timeout: 5s
@@ -97,12 +97,14 @@ services:
       start_period: 40s
     restart: unless-stopped
 
+    volumes:
+      - ./nsg_ai:/app/nsg_ai
   frontend:
     build:
       context: .
       dockerfile: docker/frontend.Dockerfile
       args:
-        # Baked into the client bundle — see the Dockerfile. Must be reachable
+        # Baked into the client bundle â€” see the Dockerfile. Must be reachable
         # from the BROWSER.
         NEXT_PUBLIC_API_URL: ${NSG_PUBLIC_API_URL:-http://localhost:8000}
     depends_on:
@@ -112,7 +114,7 @@ services:
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
 
-  # ── Extra engine instances (opt-in) ────────────────────────────────────────
+  # â”€â”€ Extra engine instances (opt-in) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   # `docker compose --profile pool up -d` adds these, and then set
   #   NSG_ENGINE_POOL=engine:8091,engine2:8091,engine3:8091
   # in .env. Measured: three instances gave 3.8x campaign throughput at light

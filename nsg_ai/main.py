@@ -2249,8 +2249,20 @@ async def _run_fast_tier(config: NSGSimulationConfig, params: dict,
             if ev not in seen:
                 seen.add(ev)
                 fired.append(f"[NSG-FAULT] {ev} at sim_t={f['sim_t']:g}")
+    # KPM health aggregated across the whole run.
+    health: dict = {}
+    for f in got:
+        for name, info in (f.get("metric_health") or {}).items():
+            agg = health.setdefault(name, {"dropped": 0, "caveats": {}})
+            agg["dropped"] += int(info.get("dropped", 0))
+            for k, v in info.items():
+                if k not in ("dropped", "all_dropped"):
+                    agg["caveats"][k] = v
+            if info.get("all_dropped"):
+                agg["all_dropped_frames"] = agg.get("all_dropped_frames", 0) + 1
     return {
         "status": "ok", "error": None, "frames": got, "n_frames": len(got),
+        "metric_health": health or None,
         "status_lines": [
             f"fast tier: {len(got)} windows, {span:g} simulated seconds "
             f"in {time.monotonic() - t0:.2f} s wall",
@@ -2310,6 +2322,11 @@ async def _sim_job(run_id: str, config: NSGSimulationConfig, params: dict, frame
         summary = summarise_batch_frames(
             res["frames"], res.get("fault_events"),
             len(getattr(config, "anomalies", None) or []))
+        # KPM health: runs has no metric_health column, so it lives in the
+        # summary jsonb. Always present — `null` means "checked, clean"; a
+        # dict means "these samples were dropped, with caveats".
+        summary = {**(summary or {}),
+                   "metric_health": res.get("metric_health")}
         dataset = {
             "id": run_id,
             "started_at": _SIM_RUNS[run_id]["started_at"],
@@ -2354,6 +2371,7 @@ async def _sim_job(run_id: str, config: NSGSimulationConfig, params: dict, frame
 @app.post("/sim/run")
 async def sim_run(config: NSGSimulationConfig, frames: int = 80,
                   wall_cap_s: float = 900.0, partition_groups: int = 1,
+                  tier: str = "slow",
                   principal: Principal = Depends(require_user)) -> dict:
     """Start a batch simulation run of the given scenario on the real engine.
     Returns immediately with a run id; poll GET /sim/run/{id} for status + data.
@@ -2396,9 +2414,11 @@ async def sim_run(config: NSGSimulationConfig, frames: int = 80,
     _close_ai_turn(config, principal, run_id)
     asyncio.create_task(_sim_job(run_id, config, params, frames,
                                  wall_cap_s=wall_cap_s,
-                                 partition_groups=partition_groups))
+                                 partition_groups=partition_groups,
+                                 tier=tier))
     return {"run_id": run_id, "status": "running", "frames_target": frames,
-            "wall_cap_s": wall_cap_s, "partition_groups": partition_groups}
+            "wall_cap_s": wall_cap_s, "partition_groups": partition_groups,
+            "tier": tier}
 
 
 @app.get("/sim/runs")

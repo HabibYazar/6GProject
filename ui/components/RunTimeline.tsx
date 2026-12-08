@@ -423,6 +423,23 @@ export default function RunTimeline() {
                   {data?.summary?.anomalies_configured} fault(s) staged, none fired
                 </div>
               )}
+              {Object.keys(data?.summary?.metric_health ?? {}).length > 0 && (
+                <div
+                  className="flex items-center gap-1.5 text-[10px] text-amber-400"
+                  title={Object.entries(data?.summary?.metric_health ?? {})
+                    .map(([k, v]) => {
+                      const mh = v as { dropped?: number; caveats?: Record<string, string>; all_dropped?: boolean };
+                      return `${k}: ${mh.dropped ?? 0} dropped` + (mh.caveats?.[k] ? ` (${mh.caveats[k]})` : '');
+                    })
+                    .join(' / ')}
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  <span className="text-amber-400/90">
+                    {Object.keys(data?.summary?.metric_health ?? {}).length}
+                  </span>
+                  <span>metric(s) had wrapped samples dropped</span>
+                </div>
+              )}
               {freshCount > 0 && (
                 <div
                   className="flex items-center gap-1.5 text-[10px] text-zinc-500"
@@ -679,7 +696,22 @@ export default function RunTimeline() {
             <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(frame?.measurements ?? {}).map(([name, s]) => (
                 <div key={name} className="flex items-center justify-between gap-2 border-b border-zinc-900 py-0.5">
-                  <span className="truncate font-mono text-[9px] text-zinc-500">{name}</span>
+                  <span className="truncate font-mono text-[9px] text-zinc-500">
+                    {(() => {
+                      const h = frame?.metric_health?.[name];
+                      if (!h) return null;
+                      const tip =
+                        h.caveats?.[name] ??
+                        `${h.dropped ?? 0} wrapped sample(s) dropped` +
+                        (h.all_dropped ? ' - every sample was bad' : '');
+                      return (
+                        <span className="mr-1 text-amber-400 cursor-help" title={tip}>
+                          ⚠️
+                        </span>
+                      );
+                    })()}
+                    {name}
+                  </span>
                   <span className="shrink-0 font-mono text-[10px] text-zinc-300">
                     {num(s.mean, 2)}
                     <span className="ml-1 text-zinc-600">({num(s.min, 1)}–{num(s.max, 1)})</span>

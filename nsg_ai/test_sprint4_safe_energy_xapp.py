@@ -97,7 +97,7 @@ class GuardedEnergyXAppTests(unittest.TestCase):
                  "position": {"x": x, "y": 0, "z": 30},
                  "radio": {"band": {"label": "n77", "frequency_mhz": 3600,
                                     "bandwidth_mhz": 100}}}
-                for i, x in ((1, 0), (2, 700), (3, 1400))
+                for i, x in ((1, 0), (2, 700), (3, 900))
             ],
             "ue_groups": [{
                 "id": "ue-test", "name": "UEs", "count": 2,

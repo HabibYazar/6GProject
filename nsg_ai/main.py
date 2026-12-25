@@ -1582,6 +1582,73 @@ def _push_out_of_buildings(ue_pts: list, rects: list) -> list:
     return out
 
 
+# A placed UE counts as indoors within this distance of a wall. Positions are
+# written to the engine at 0.1 m resolution, so anything closer than a few
+# rounding steps could cross into the building on the way out.
+_BLD_TOUCH_M = 0.25
+
+
+def _placement_ok(x: float, y: float, rects: list, bs_pts: list) -> bool:
+    """Is (x, y) a position the engine accepts for a UE at t=0: inside the
+    scenario area, clear of every building, and not on top of a base station."""
+    if not (_SCEN_MIN <= x <= _SCEN_MAX and _SCEN_MIN <= y <= _SCEN_MAX):
+        return False
+    t = _BLD_TOUCH_M
+    if any(r[0] - t <= x <= r[1] + t and r[2] - t <= y <= r[3] + t for r in rects):
+        return False
+    return all(math.hypot(x - bx, y - by) >= _MIN_UE_BS_M - 1e-6 for (bx, by) in bs_pts)
+
+
+def _ensure_outdoor(ue_pts: list, rects: list, bs_pts: list) -> list:
+    """Final placement guarantee: every UE outdoors and off the base stations.
+
+    `_push_out_of_buildings` and `_separate_ues` each fix one thing and can undo
+    the other, and the building push alone can fail: `deoverlap_buildings` keeps
+    neighbours only `_BLD_GAP_M` (0.5 m) apart, less than the 2 m eviction margin,
+    so a UE pushed out through that gap lands in the next building and its four
+    tries ping-pong between the two. Any UE left indoors aborts the engine's
+    RandomWalk2dOutdoorMobilityModel at t=0 (`NS_ASSERT cond="!inside"`).
+
+    UEs that already satisfy every rule are returned untouched, so a well-placed
+    design produces the same engine input as before. A violating UE moves to the
+    nearest valid point: first the exits of the boxes it is in and the radial push
+    off a too-close cell, then an outward spiral search.
+    """
+    out = []
+    for (x, y) in ue_pts:
+        if _placement_ok(x, y, rects, bs_pts):
+            out.append((x, y))
+            continue
+        m = _BLD_MARGIN_M
+        cands = []
+        for r in rects:
+            if r[0] - m <= x <= r[1] + m and r[2] - m <= y <= r[3] + m:
+                cands += [(r[0] - m, y), (r[1] + m, y), (x, r[2] - m), (x, r[3] + m)]
+        for (bx, by) in bs_pts:
+            d = math.hypot(x - bx, y - by)
+            if d < _MIN_UE_BS_M:
+                ux, uy = ((x - bx) / d, (y - by) / d) if d > 1e-9 else (1.0, 0.0)
+                cands.append((bx + ux * (_MIN_UE_BS_M + 0.5), by + uy * (_MIN_UE_BS_M + 0.5)))
+        good = [c for c in cands if _placement_ok(c[0], c[1], rects, bs_pts)]
+        if good:
+            out.append(min(good, key=lambda c: math.hypot(c[0] - x, c[1] - y)))
+            continue
+        found = None
+        r_step = 2.0
+        radius = r_step
+        while found is None and radius <= (_SCEN_MAX - _SCEN_MIN) * 1.5:
+            n = max(8, int(2 * math.pi * radius / r_step))
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                c = (x + radius * math.cos(a), y + radius * math.sin(a))
+                if _placement_ok(c[0], c[1], rects, bs_pts):
+                    found = c
+                    break
+            radius += r_step
+        out.append(found if found is not None else (x, y))
+    return out
+
+
 # RU sleep depths as the engine numbers them, with the physical wake-up latency
 # each one implies (the flexible BS power model's SM1/SM2/SM3 sleep modes).
 _SLEEP_DEPTH = {"none": 0, "micro": 1, "light": 2, "deep": 3}
@@ -1675,13 +1742,17 @@ def nsoran_params(config: NSGSimulationConfig,
     # scene centre, so that counts as a base station too.
     # Order: place UEs around their spawn -> redistribute any single-cell
     # pile-up that would crash the engine -> evict from buildings -> off cells.
+    bs_all = gnb_scen + [(_SCEN_CENTER, _SCEN_CENTER)]
     ue_scen = _separate_ues(
         _push_out_of_buildings(
             _rebalance_ue_cells(
                 _ue_scenario_positions(ues, n_ue, cx, cy, _ue_spread_m(isd_cell)),
                 gnb_scen),
             bld_rects),
-        gnb_scen + [(_SCEN_CENTER, _SCEN_CENTER)])
+        bs_all)
+    # The two guards above can undo each other and the building push can fail
+    # between close neighbours; this one checks the result and fixes what's left.
+    ue_scen = _ensure_outdoor(ue_scen, bld_rects, bs_all)
     return {
         **({} if engine_clamped else {"_tier_b_only": True}),
         "n_gnb": n_gnb,

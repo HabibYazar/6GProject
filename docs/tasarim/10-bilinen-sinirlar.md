@@ -7,20 +7,22 @@ doğrulandığı tarihle birlikte yazıldı. Tarih eskiyse yeniden ölçün.
 
 | Konu | Durum | Ne yapılmalı |
 |---|---|---|
-| **`POST /ric/validate-nsoran` anonim çağrıyı kabul ediyor** | Açık (2026-09-24 kodda doğrulandı). `require_user` yerine `current_principal` kullanıyor; zorunluluk açıkken bile giriş yapmamış biri gerçek motoru çalıştırabilir, sonuç sahipsiz kaydedilir. | Parametreyi `Depends(require_user)` yapın; `test_isolation.py`'ye bir kontrol ekleyin. |
-| **OpenRouter anahtarı git geçmişinde** | `nsg_ai/.env` ilk commit'ten beri git tarafından izleniyor ve önceki geliştiricinin anahtarını taşıyor. | O anahtarı kullanmayın, geçersiz sayın. Kendi anahtarınızı paketteki `nsg_ai.env`'e yazın. `git rm --cached nsg_ai/.env` yapıp `.gitignore`'a ekleyin. |
+| **Önceki geliştiricinin OpenRouter anahtarı** | Bu repoda `nsg_ai/.env` hiç commit'lenmedi ve `.gitignore`'da (2026-12-25 doğrulandı). Ama eski kopyalarda ve paketlerde önceki geliştiricinin anahtarı olabilir. | O anahtarı kullanmayın, geçersiz sayın. Kendi anahtarınızı `nsg_ai/.env`'e (pakette `nsg_ai.env`) yazın. |
 | **Motor API'sinin kimlik doğrulaması yok** | Tasarım gereği: motor portları dışarıya yayınlanmaz, yalnız backend ulaşır. Bir zamanlar `extra_args` üzerinden kabuk komutu çalıştırılabildiği kanıtlandı; hem backend reddediyor hem script meta karakterleri reddediyor (`tools/security_probe.py`). | Motor portlarını asla yayınlamayın. |
-| Platform yalnız `127.0.0.1`'e bağlı | Tasarım gereği | Dışarı açmadan önce yukarıdaki ilk maddeyi kapatın. |
+| Platform yalnız `127.0.0.1`'e bağlı | Tasarım gereği | Dışarı açmadan önce kimlik zorunluluğunu (`NSG_AUTH_REQUIRED=1`) ve anahtarları gözden geçirin. |
+
+Kapananlar: `POST /ric/validate-nsoran` artık giriş istiyor (`Depends(require_user)`,
+2026-12-25 kodda doğrulandı).
 
 ## Kurulum ve altyapı
 
-- **Backend `OPENROUTER_API_KEY` olmadan açılmaz.** `llm_agent` içe aktarılırken
-  hata verir. İnternetsiz makinede anahtar geçersiz olabilir; yalnız AI özellikleri
-  çalışmaz. İyileştirme: anahtar yoksa AI uç noktalarını 503 ile kapatıp geri
-  kalanı açmak.
-- **İnternet yoksa AI sohbet ve AI ile senaryo üretimi çalışmaz**: LLM'ler
-  OpenRouter'da. Yerel bir LLM'e geçiş `llm_agent.py`'de LangChain `ChatOpenAI`'nin
-  `base_url`'ünü değiştirmekle başlar (OpenAI uyumlu bir sunucu).
+- **Backend anahtarsız da açılır.** `OPENROUTER_API_KEY` (ya da yerel model
+  ayarı) yoksa yalnız AI özellikleri kapanır: `GET /ai/status` `configured: false`
+  döner, AI uç noktaları hata verir, gerisi çalışır (`test_ai_resilience.py`).
+- **İnternet yoksa yerel model kullanılabilir.** `NSG_LLM_BASE_URL` ile OpenAI
+  uyumlu herhangi bir sunucu (ör. Ollama) seçilir; bkz.
+  [09](09-kurulum-ve-isletim.md#yerel-llm-ollama). Yerel modelin senaryo üretim
+  kalitesi ölçülmeli: `tools/llm_quality_compare.py`.
 - **Partition (bölme) compose dağıtımında çalışmaz.** `partition_pool.py` ek
   motorları host üzerindeki bir script'le (`docker run`) açıyor; backend container'ı
   bunu yapamaz. Kampanya paralelliği için havuzu kullanın. Bölmenin doğruluk
@@ -31,13 +33,12 @@ doğrulandığı tarihle birlikte yazıldı. Tarih eskiyse yeniden ölçün.
   zipte yok. Düzeltme: `nsoran_params`'ı web'den bağımsız bir modüle taşımak,
   `CELL_BASE`'i ayrı tutmak.
 - **WSL'e özgü araçlar** bu makinede çalışmaz: [08](08-gelistirme.md#wsle-özgü-araçlar).
-- **Eski uç noktalar:** `/live-metrics`, `/engine-status`, `/stop` artık var olmayan
-  bir servise (`localhost:29501`) soruyor, boş / `offline` döner. Silinebilir.
 
 ## Motor (slow tier)
 
 | Konu | Ayrıntı | Son durum |
 |---|---|---|
+| **UE bina içinde başlarsa çökme** | `RandomWalk2dOutdoorMobilityModel` her UE'nin dışarıda başladığını assert eder (`NS_ASSERT cond="!inside"`, t=0). Binalar arası boşluk (0.5 m) UE'yi binadan itme payından (2 m) küçük olduğu için itme bazen komşu binaya düşüyordu; hücreden itme de UE'yi binaya geri sokabiliyordu. | Kapandı (2026-12-25): `_ensure_outdoor` son kontrolü, `test_ue_outdoor_placement.py`. |
 | **Tohuma bağlı deterministik çökme** | 3 hücre / 6 UE, 3.6 GHz, 50 MHz, UMa, `kpm_collect_s=120`: `rngRun=3` ve `4` t≈0.6 sn'de `truncated` döner (1 ve 2 sağlıklı). Aynı assert (`MmWaveFlexTtiMacScheduler`, TB bölme) daha önce düzeltilmişti; düzeltme eksik çıktı. Ucuz ve tekrarlanabilir bir repro. | Açık (2026-09-16'da yeniden açıldı; 1.30+ image'larla yeniden ölçülmedi) |
 | **Numerology hep 2** | `MmWavePhyMacCommon::SetNrNumerology` yalnız 2 ve 3'ü kabul ediyor (FR2 varsayımı). Konfigürasyon 1 dese de motor µ=2 koşar. 3.6 GHz FR1'dir; gerçek bir hücre µ=1 kullanırdı. | Bilinçli olarak kıstırılıyor (`engine_envelope.config_numerology`) |
 | **Beş KPM sayacı yanlış** | `DRB.BufferSize.Qos` uint32 alttan taşma (≈4.29e9); `DRB.UEThpDl` bit ÷ RLC **gecikmesi** (zaman değil); `RRU.PrbUsedDl` PRB değil, sembol payı × 139 (100 MHz / 60 kHz'e sabit, upstream'in kendi TODO'su); `QosFlow.PdcpPduVolumeDL` iki başlıkta iki farklı nicelik; `DRB.PdcpSduBitRateDl` 40 karenin 2'sinde var. | Platform tarafında `kpm_health.py` ile kontrol altında (2026-09-21). Motor düzeltilmedi. Hacim için `QosFlow.PdcpPduVolumeDL` kullanın. |

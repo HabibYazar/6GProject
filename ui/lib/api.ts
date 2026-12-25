@@ -10,7 +10,6 @@
 import type {
   NSGSimulationConfig,
   SimulationRunResult,
-  LiveMetricsResponse,
   ChatMessage,
   NsOranKpm,
   CampaignSpec,
@@ -189,12 +188,7 @@ export async function fetchSchema(): Promise<Record<string, unknown>> {
   return request<Record<string, unknown>>('/schema');
 }
 
-// ── Live Metrics Path ─────────────────────────────────────────────────────────
-
-/** Poll live KPIs from InfluxDB (populated by the analytics engine). */
-export async function getLiveMetrics(): Promise<LiveMetricsResponse> {
-  return request<LiveMetricsResponse>('/live-metrics');
-}
+// ── Report ────────────────────────────────────────────────────────────────────
 
 /** Generate an LLM executive summary from simulation KPIs. */
 export async function generateReport(metrics: {
@@ -207,11 +201,6 @@ export async function generateReport(metrics: {
     method: 'POST',
     body: JSON.stringify(metrics),
   });
-}
-
-/** Check whether the analytics engine is online. */
-export async function getEngineStatus(): Promise<{ status: string }> {
-  return request<{ status: string }>('/engine-status');
 }
 
 // ── Batch run datasets ────────────────────────────────────────────────────────
@@ -307,11 +296,6 @@ export async function compareCampaigns(
 }
 
 // ── Session Management ────────────────────────────────────────────────────────
-
-/** Stop the currently running simulation. */
-export async function stopSimulation(): Promise<void> {
-  await request('/stop', { method: 'POST' });
-}
 
 /** Reinitialise the LLM agent on the backend (clears conversation cache). */
 export async function resetAgent(): Promise<void> {

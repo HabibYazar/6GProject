@@ -104,18 +104,15 @@ Backend bir FastAPI uygulamasıdır; **canlı ve eksiksiz şema** çalışan bac
 | `POST` | `/partition/advice` | açık | How should this scenario be split across processes, and what does it cost? |
 | `POST` | `/config/normalize` | açık | Run a config through the schema and return it COMPLETE. |
 | `GET` | `/schema` | açık | Return the JSON schema for NSGSimulationConfig. Useful for: - Auto-generating frontend forms (react-hook-form + zod) - Validating configs cl… |
-| `GET` | `/live-metrics` | kullanıcı¹ | Pull real-time KPIs from InfluxDB (populated by the analytics engine). Returns empty series when no simulation is running. |
 | `POST` | `/generate-report` | kullanıcı¹ | LLM executive summary of the latest simulation KPIs. |
 | `GET` | `/envelope` | açık | The measured engine envelope, so the CANVAS can warn while a scenario is being drawn instead of the backend clamping it silently at run time… |
 | `GET` | `/engine-pool` | kullanıcı¹ | How many ns-O-RAN engines will actually serve a campaign. |
-| `GET` | `/engine-status` | kullanıcı¹ | Analytics engine health check. |
-| `POST` | `/stop` | kullanıcı¹ | Stop the currently running simulation. |
 | `POST` | `/reset` | kullanıcı¹ | Reinitialise the LLM agent (clears any in-memory state). |
 | `GET` | `/health` | açık | Liveness probe for container orchestration. |
 
-> Eski analitik yığından kalan üç uç nokta, `GET /live-metrics`, `GET /engine-status`
-> ve `POST /stop`, artık çalışmayan bir servise (`localhost:29501`) sorar ve
-> boş / `offline` döner. `POST /run-simulation`'ın docstring'i hâlâ harici bir binary
+> Eski analitik yığından kalan `GET /live-metrics`, `GET /engine-status` ve
+> `POST /stop` 2026-12-25'te silindi: artık olmayan bir servise (`localhost:29501`)
+> soruyorlardı. `POST /run-simulation`'ın docstring'i hâlâ harici bir binary
 > anlatıyor, ama kapsama haritası artık süreç içinde `ns3_bridge.rsrp_heatmap` ile
 > hesaplanıyor.
 

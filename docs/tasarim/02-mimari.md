@@ -34,11 +34,11 @@ Compose ile koşar: `db`, `engine`, `backend`, `frontend`. Motor portları
 yok ve bir zamanlar içinden kabuk komutu çalıştırılabildiği kanıtlandı
 (`tools/security_probe.py`).
 
-> **İnternet notu.** LLM çağrıları dışarıya (openrouter.ai) gider. İnternetsiz bir
-> makinede AI sohbet ve AI ile senaryo üretimi çalışmaz. Diğer her şey (kanvas,
-> editör, koşular, kampanyalar, RIC testi) internet istemez. Backend, geçerli
-> olmasa bile bir `OPENROUTER_API_KEY` tanımlı değilse **hiç açılmaz**, bkz.
-> [10](10-bilinen-sinirlar.md).
+> **İnternet notu.** LLM çağrıları varsayılan olarak dışarıya (openrouter.ai) gider.
+> İnternetsiz bir makinede `NSG_LLM_BASE_URL` ile yerel bir model (ör. Ollama)
+> kullanılabilir, bkz. [09](09-kurulum-ve-isletim.md#yerel-llm-ollama). Diğer her
+> şey (kanvas, editör, koşular, kampanyalar, RIC testi) internet istemez. LLM
+> ayarı hiç yoksa backend yine açılır, yalnız AI özellikleri kapanır.
 
 ## Motor yolları: hangi ekran neyi çağırır
 

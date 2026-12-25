@@ -155,7 +155,7 @@ def main() -> int:
            "/campaigns/history?limit=-5", want={200})
 
     print("\n[5] the read endpoints answer")
-    for path in ("/health", "/schema", "/campaigns", "/sim/runs", "/engine-status"):
+    for path in ("/health", "/schema", "/campaigns", "/sim/runs", "/engine-pool"):
         expect(f"GET {path}", "GET", path, want={200})
 
     print("\n[6] a campaign cannot be its own baseline")

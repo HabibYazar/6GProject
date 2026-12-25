@@ -7,8 +7,8 @@ import { getEnvelope } from '../lib/api';
 import CellNode from './nodes/CellNode';
 import UENode from './nodes/UENode';
 import ObstacleNode from './nodes/ObstacleNode';
-import LiveUeNode from './nodes/LiveUeNode';
 import HeatmapOverlay from './HeatmapOverlay';
+import LiveNetworkOverlay from './LiveNetworkOverlay';
 import { useNSGStore } from '../store/useNSGStore';
 
 // SCALE must match flowMapper.ts SCALE (= 1.0 → 1 sim metre = 1 px). Was 0.25
@@ -69,25 +69,11 @@ function NetworkCanvasContent({ currentConfig, onConfigUpdate, isSimulationActiv
     return { capped, breaks };
   }, [envelope, currentConfig, drawnShape]);
 
-  const nodeTypes = useMemo(() => ({ cellNode: CellNode, tower: CellNode, ueNode: UENode, user: UENode, obstacleNode: ObstacleNode, liveUeNode: LiveUeNode }), []);
+  const nodeTypes = useMemo(() => ({ cellNode: CellNode, tower: CellNode, ueNode: UENode, user: UENode, obstacleNode: ObstacleNode }), []);
 
-  // REAL UEs from a running ns-O-RAN live session: their positions stream in
-  // config coordinates, so they map onto the design canvas with the same
-  // transform as the design nodes. Derived (not in node state) — read-only
-  // overlay that appears while a live session runs and vanishes with it.
-  const liveKpm = useNSGStore(s => s.ricRealKpm);
-  const liveUeNodes = useMemo(() => {
-    const ues = liveKpm?.ues ?? [];
-    return ues.filter(u => u.x != null && u.y != null).map(u => {
-      const p = simToCanvas(u.x, u.y);
-      return {
-        id: `live-ue-${u.imsi}`, type: 'liveUeNode',
-        position: { x: p.x, y: p.y },
-        data: { imsi: u.imsi, cell: u.cell, slice: u.slice },
-        draggable: false, selectable: false, zIndex: 40,
-      };
-    });
-  }, [liveKpm]);
+  // REAL UEs from a running ns-O-RAN live session are drawn by
+  // LiveNetworkOverlay (animated: they glide between streamed positions, with
+  // their serving links and handovers), not as React Flow nodes.
   const [nodes, setNodes] = useState([]);
   const [edges, setEdges] = useState([]);
   const [showHeatmap, setShowHeatmap] = useState(true);
@@ -271,7 +257,7 @@ function NetworkCanvasContent({ currentConfig, onConfigUpdate, isSimulationActiv
         .react-flow__node-ueNode.selected { border-radius: 8px; }
       `}</style>
       <ReactFlow
-        nodes={liveUeNodes.length ? [...nodes, ...liveUeNodes] : nodes}
+        nodes={nodes}
         edges={edges} onNodesChange={onNodesChange} onNodeDragStop={onNodeDragStop} nodeTypes={nodeTypes}
         nodesConnectable={false} elementsSelectable={true} multiSelectionKeyCode={['Control', 'Shift', 'Meta']}
         nodesDraggable={!isSimulationActive}
@@ -279,6 +265,8 @@ function NetworkCanvasContent({ currentConfig, onConfigUpdate, isSimulationActiv
       >
         <Background color="#27272a" gap={25} />
         <HeatmapOverlay data={heatmapData} visible={showHeatmap} />
+        {/* Live session: moving UEs, flowing serving links, load pulses, handovers. */}
+        <LiveNetworkOverlay config={currentConfig} />
         <Controls className="bg-zinc-900 border-zinc-800 fill-zinc-400" />
 
         {/* SOL ÜST TOOLBOX (ARAÇ KUTUSU VE ÖLÇEK) */}

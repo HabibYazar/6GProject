@@ -64,7 +64,8 @@ Repo yalnızca **yapıştırıcıyı ve yamaları** tutar.
 | `components/nsg-platform.tsx` | Kabuk: sohbet + önizleme + sekmeler |
 | `components/model-preview.tsx` | Sekmeler: **visual**, **config**, **guardrails** (Sim Rules), **analytics**, **ric**, **compare**, **campaign** |
 | `components/chat-interface.tsx`, `ConfigDiffViewer.tsx` | AI sohbeti ve önerilen değişikliğin farkı (kabul/ret) |
-| `components/NetworkCanvas.jsx`, `nodes/*` | React Flow topoloji kanvası (CellNode, UENode, LiveUeNode, ObstacleNode) |
+| `components/NetworkCanvas.jsx`, `nodes/*` | React Flow topoloji kanvası (CellNode, UENode, ObstacleNode) |
+| `components/LiveNetworkOverlay.tsx` | Kanvasın canlı katmanı: canlı oturumda UE'ler akarak hareket eder, hizmet veren hücreye akan bağlantı (hız ∝ throughput), PRB yüküyle nabız atan hücreler, uyuyan/uyanan hücre, handover parlaması |
 | `components/NetworkMap.tsx` | Leaflet + OpenStreetMap istasyon haritası (tasarım katmanı; motorlar metre tabanlı kalır): gerçek kapsama katmanı (en iyi hücre / SINR / RSRP, `heatmapData`'dan), azimut/hüzme genişliğinden anten sektörleri, hücre başına ortak renk, canlı hücre durumu (uyuyor/uyanıyor), lejant ve hücre bilgi paneli |
 | `utils/stationMap.ts` | Haritanın saf yardımcıları: hücre paleti, motor hücre no → config sırası (`CELL_BASE=2`), sektör dilimi, kapsama rasteri, hücre başına kapsama istatistiği |
 | `components/ConfigEditor.jsx`, `SimulationRules.jsx` | Form editörü ve simülasyon kuralları |

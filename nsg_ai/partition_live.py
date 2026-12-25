@@ -67,7 +67,7 @@ def submap(whole: dict[int, str], ue_index: list[int]) -> dict[int, str]:
 # So it is a constant, from the scenario's construction, and available before
 # any frame arrives — which is also what lets a control command work at t=0.
 # `check_cell_base` keeps the assumption honest instead of silent.
-CELL_BASE = 2
+from engine_envelope import CELL_BASE  # noqa: E402,F401  (defined there)
 
 
 def check_cell_base(results: list[dict]) -> str | None:

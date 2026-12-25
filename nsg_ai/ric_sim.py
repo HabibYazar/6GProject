@@ -35,7 +35,7 @@ import math
 
 from schema import NSGSimulationConfig
 import window_model
-from partition_live import CELL_BASE
+from engine_envelope import CELL_BASE
 from ns3_bridge import (
     _ACTIVITY_FACTOR,
     _noise_floor_dbm,
@@ -460,7 +460,7 @@ class RicSimulation:
         GNB_MAX/UE_MAX are not its ceilings. The payload is marked and
         `run_batch_simulation` refuses it, so it cannot leak to the engine.
         """
-        from main import nsoran_params
+        from scenario_params import nsoran_params
         if self._params_base is None:
             self._params_base = nsoran_params(self.cfg, engine_clamped=False)
         p = dict(self._params_base)

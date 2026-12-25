@@ -158,6 +158,11 @@ function osmElementsToBuildings(elements: OsmWay[], anchor: { lat: number; lon: 
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
+/** True when the real engine will not use antenna direction (isotropic element, its default). */
+function engineIgnoresAzimuth(cfg: NSGSimulationConfig): boolean {
+  return (cfg.settings?.antenna_element ?? 'isotropic') === 'isotropic';
+}
+
 /** Sector wedge length: a fixed share of the sim area (not a range). */
 function wedgeLengthM(area: { x_min: number; x_max: number; y_min: number; y_max: number }): number {
   return Math.max(60, Math.min(400, 0.12 * Math.min(area.x_max - area.x_min, area.y_max - area.y_min)));
@@ -465,6 +470,12 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
     // beamwidth). Their LENGTH is a fixed share of the sim area, not a range —
     // range is what the coverage layer shows. Omni cells get no wedge.
     const wedgeM = wedgeLengthM(area);
+    // The ns-O-RAN engine reads direction only with a directional ELEMENT
+    // (settings.antenna_element); on its default 'isotropic' azimuth is inert
+    // there, as the abstract canvas says. The analytic coverage layer still
+    // honours it, so the wedge stays, but dashed and faint: "planned direction,
+    // the real engine will not use it" rather than a confident beam.
+    const inert = engineIgnoresAzimuth(config);
     const indexOf = new Map(config.base_stations.map((b, i) => [b.id, i]));
     for (const grp of groups.values()) {
       const lead = grp[0];
@@ -477,7 +488,7 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
         const a = bs.radio.antenna;
         const poly = sectorPolygonMeters(bs.position.x, bs.position.y, a.azimuth_deg, a.horizontal_beamwidth_deg || 65, wedgeM)
           .map(p => metersToLatLon(p.x, p.y, anchor));
-        wedges.push({ bs, poly: L.polygon(poly, { color, weight: 1.5, opacity: 0.9, fillColor: color, fillOpacity: 0.22, interactive: false }).addTo(layer) });
+        wedges.push({ bs, poly: L.polygon(poly, { color, weight: 1.5, opacity: 0.9, fillColor: color, fillOpacity: inert ? 0.07 : 0.22, dashArray: inert ? '5,5' : undefined, interactive: false }).addTo(layer) });
       });
       const colors = grp.map(bs => cellColor(indexOf.get(bs.id) ?? 0));
       const label = grp.length > 1 ? `${siteName(grp)} · ×${grp.length}` : lead.name;
@@ -854,7 +865,7 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
         )}
       </div>
 
-      <MapLegend mode={coverageMode} cells={config.base_stations} live={!!liveKpm?.ues?.length}
+      <MapLegend mode={coverageMode} cells={config.base_stations} live={!!liveKpm?.ues?.length} inert={engineIgnoresAzimuth(config)}
                  hasCoverage={heatmapData.length > 0} />
 
       {/* Top-right: location (presets + centre + search) */}
@@ -937,8 +948,8 @@ function Scale({ from, mid, to, left, right }: { from: string; mid: string; to: 
 }
 
 /** What the colours on the map mean, for the layers currently shown. */
-function MapLegend({ mode, cells, live, hasCoverage }: {
-  mode: CoverageMode | 'off'; cells: BaseStation[]; live: boolean; hasCoverage: boolean;
+function MapLegend({ mode, cells, live, hasCoverage, inert }: {
+  mode: CoverageMode | 'off'; cells: BaseStation[]; live: boolean; hasCoverage: boolean; inert: boolean;
 }) {
   const [open, setOpen] = useState(true);
   const showCells = cells.length > 0 && cells.length <= 16;
@@ -974,6 +985,9 @@ function MapLegend({ mode, cells, live, hasCoverage }: {
             {cells.some(isDirectional) && (
               <div className="flex items-center gap-1.5"><span className="w-0 h-0 border-l-[6px] border-r-[6px] border-b-[10px] border-l-transparent border-r-transparent border-b-teal-400/70 shrink-0" />
                 sector = antenna direction & beamwidth (length is not range)</div>
+            )}
+            {inert && cells.some(isDirectional) && (
+              <div className="text-amber-300/90 leading-snug">dashed: the ns-O-RAN engine ignores direction while the Antenna Model is isotropic (Abstract view → select a cell); set 3GPP to make sectors real there</div>
             )}
             <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 shrink-0 bg-amber-500/30 border border-amber-500/60" /> building</div>
             {live && <>

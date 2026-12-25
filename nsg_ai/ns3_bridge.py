@@ -489,7 +489,15 @@ _MAX_GRID_POINTS = 20_000
 
 
 def rsrp_heatmap(cfg: NSGSimulationConfig) -> list[dict]:
-    """Best-server RSRP over the scenario area, as [{x, y, rsrp}, ...]."""
+    """Best-server coverage over the scenario area, as
+    [{x, y, rsrp, cell, sinr}, ...].
+
+    `rsrp` is the strongest cell's RSRP (dBm), `cell` that cell's id, and `sinr`
+    the SINR (dB) a UE there would see from it, with every other cell's
+    overlapping spectrum as interference (`link_metrics`, the same model the
+    live estimator and the RIC sim use). The map draws best-server areas and
+    signal quality from these; `rsrp` is unchanged from before they existed.
+    """
     area = cfg.area
     if not cfg.base_stations:
         return []
@@ -506,12 +514,17 @@ def rsrp_heatmap(cfg: NSGSimulationConfig) -> list[dict]:
         x = area.x_min
         while x <= area.x_max:
             best = None
+            best_bs, best_rx = None, 0.0
+            rxs = []
             for bs in cfg.base_stations:
                 rx = _received_power_dbm(bs, x, y, cfg.buildings)
+                rxs.append((bs, rx))
                 rsrp = rx - _re_spreading_db(bs.radio.band)
                 if best is None or rsrp > best:
-                    best = rsrp
-            out.append({"x": round(x, 1), "y": round(y, 1), "rsrp": round(best, 1)})
+                    best, best_bs, best_rx = rsrp, bs, rx
+            _, sinr, _ = link_metrics(best_bs, best_rx, rxs)
+            out.append({"x": round(x, 1), "y": round(y, 1), "rsrp": round(best, 1),
+                        "cell": best_bs.id, "sinr": round(sinr, 1)})
             x += step
         y += step
     return out

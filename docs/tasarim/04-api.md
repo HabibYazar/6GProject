@@ -115,6 +115,12 @@ Backend bir FastAPI uygulamasıdır; **canlı ve eksiksiz şema** çalışan bac
 > soruyorlardı. `POST /run-simulation`'ın docstring'i hâlâ harici bir binary
 > anlatıyor, ama kapsama haritası artık süreç içinde `ns3_bridge.rsrp_heatmap` ile
 > hesaplanıyor.
+>
+> `POST /run-simulation` yanıtındaki `heatmap` noktaları `{x, y, rsrp, cell, sinr}`:
+> `cell` o noktada en güçlü RSRP'yi veren hücrenin id'si, `sinr` oradaki bir UE'nin
+> o hücreden göreceği SINR (dB; diğer hücrelerin örtüşen spektrumu girişim sayılır,
+> `link_metrics`). İstasyon haritasının "Best cell" ve "SINR" görünümleri bunları
+> çizer; `cell`/`sinr` olmayan eski yanıtlarda yalnızca RSRP görünümü açılır.
 
 ## WebSocket protokolleri
 

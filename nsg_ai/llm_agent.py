@@ -10,6 +10,7 @@ Model routing (both overridable — NSG_TEXT_MODEL / NSG_CONFIG_MODEL):
   _config_llm  →  claude-opus-5    — JSON config generation, the quality-critical one
 
 API key: set OPENROUTER_API_KEY in your environment (or .env file).
+Local model (Ollama etc.): set NSG_LLM_BASE_URL — see LLM INSTANCES below.
 """
 from __future__ import annotations
 
@@ -50,15 +51,34 @@ def _load_env_file(path: str) -> None:
 
 _load_env_file(os.path.join(os.path.dirname(__file__), ".env"))
 
-_API_KEY = (os.environ.get("OPENROUTER_API_KEY") or "").strip()
+_OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+# Provider is chosen by environment, so the same image talks to OpenRouter or to
+# any OpenAI-compatible server (a local Ollama, vLLM, ...) without a code edit:
+#   NSG_LLM_BASE_URL          default OpenRouter; e.g. http://172.20.0.1:11435/v1
+#   NSG_LLM_API_KEY           falls back to OPENROUTER_API_KEY; a local server
+#                             that checks no key gets a placeholder
+#   NSG_LLM_REASONING_EFFORT  optional, sent as-is (`none` turns qwen3 thinking off)
+#   NSG_LLM_TIMEOUT           optional, seconds (local 35B models are slow)
+_BASE_URL = (os.environ.get("NSG_LLM_BASE_URL") or "").strip() or _OPENROUTER_URL
+_IS_OPENROUTER = _BASE_URL.rstrip("/") == _OPENROUTER_URL
+_API_KEY = (os.environ.get("NSG_LLM_API_KEY")
+            or os.environ.get("OPENROUTER_API_KEY") or "").strip()
+if not _API_KEY and not _IS_OPENROUTER:
+    _API_KEY = "local"  # the OpenAI client refuses an empty key; Ollama ignores it
+
+_EXTRA: dict = {}
+if (os.environ.get("NSG_LLM_REASONING_EFFORT") or "").strip():
+    _EXTRA["reasoning_effort"] = os.environ["NSG_LLM_REASONING_EFFORT"].strip()
+    _EXTRA["use_responses_api"] = False
+if (os.environ.get("NSG_LLM_TIMEOUT") or "").strip():
+    _EXTRA["timeout"] = float(os.environ["NSG_LLM_TIMEOUT"])
 
 class AIUnavailableError(RuntimeError):
     pass
 
 def ai_configured() -> bool:
     return bool(_API_KEY)
-
-_BASE_URL = "https://openrouter.ai/api/v1"
 
 # Both models are overridable so a run can be pinned or rolled back without an
 # edit — `NSG_TEXT_MODEL` / `NSG_CONFIG_MODEL`. OpenRouter normalises the hyphen
@@ -70,6 +90,7 @@ _text_llm = ChatOpenAI(
     max_tokens=1000,
     api_key=_API_KEY,
     base_url=_BASE_URL,
+    **_EXTRA,
 ) if _API_KEY else None
 
 # Plain LLM — no with_structured_output. We parse the JSON response ourselves.
@@ -92,6 +113,7 @@ _config_llm = ChatOpenAI(
     max_tokens=8000,
     api_key=_API_KEY,
     base_url=_BASE_URL,
+    **_EXTRA,
 ) if _API_KEY else None
 
 

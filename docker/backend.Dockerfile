@@ -20,6 +20,8 @@ COPY alembic.ini ./
 COPY alembic/ ./alembic/
 COPY nsg_ai/ ./nsg_ai/
 COPY tools/ ./tools/
+# GET /ric/training-kit zips the kit-specific files from here.
+COPY training_kit/ ./training_kit/
 
 # Never bake nsg_ai/.env into the image — it carries the OpenRouter key. It is
 # excluded in .dockerignore, and llm_agent's _load_env_file does not override a

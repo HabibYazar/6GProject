@@ -19,6 +19,12 @@ from __future__ import annotations
 
 import math
 
+# The engine numbers its mmWave cells from 2 in every KPM frame: id 1 is the LTE
+# anchor the scenario always builds first. Why it is a constant and not learned
+# from frames: see partition_live.py. Kept here because this module depends on
+# nothing, so the RL training kit can use it.
+CELL_BASE = 2
+
 # ── mmWave gNBs (cells) ───────────────────────────────────────────────────────
 # <3: DU metrics (PRB/SINR/thp) not decoded + abort-prone.
 # The old cap was 7, on a 2026-07-09 verdict that 9+ E2 nodes made PRB and

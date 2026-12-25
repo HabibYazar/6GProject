@@ -28,10 +28,12 @@ Kapananlar: `POST /ric/validate-nsoran` artık giriş istiyor (`Depends(require_
   bunu yapamaz. Kampanya paralelliği için havuzu kullanın. Bölmenin doğruluk
   bedeli de var: throughput ≈2×, blok hatası %7.7 → %0; komşu hücre girişimi
   kayboluyor (2026-09-19).
-- **RL eğitim kiti (`GET /ric/training-kit`) bozuk.** Zip'e giren `ric_sim.py`
-  artık `partition_live.CELL_BASE` ve `main.nsoran_params`'ı içe aktarıyor; ikisi de
-  zipte yok. Düzeltme: `nsoran_params`'ı web'den bağımsız bir modüle taşımak,
-  `CELL_BASE`'i ayrı tutmak.
+- **RL eğitim kiti (`GET /ric/training-kit`)** düzeltildi (2026-12-25):
+  `nsoran_params` web'den bağımsız `scenario_params.py`'ye, `CELL_BASE`
+  `engine_envelope.py`'ye taşındı; zip artık `main.TRAINING_KIT_MODULES`'deki her
+  modülü taşıyor ve `training_kit/` backend image'ına giriyor.
+  `test_training_kit.py` zip'i boş bir klasörde çalıştırır: kite yeni bir
+  bağımlılık eklenip listeye yazılmazsa test kırılır.
 - **WSL'e özgü araçlar** bu makinede çalışmaz: [08](08-gelistirme.md#wsle-özgü-araçlar).
 
 ## Motor (slow tier)

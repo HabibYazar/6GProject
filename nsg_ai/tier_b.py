@@ -1742,8 +1742,8 @@ def frame(params: dict, tick: int, sim_t: float,
 
 
 def wm_cell_base() -> int:
-    """Cell ids in the engine's frames start at 2 — see partition_live.CELL_BASE."""
-    from partition_live import CELL_BASE
+    """Cell ids in the engine's frames start at 2 — see engine_envelope.CELL_BASE."""
+    from engine_envelope import CELL_BASE
     return CELL_BASE
 
 

@@ -14,3 +14,5 @@ ui/.next/
 engines/
 docs/
 *.md
+# Shipped inside the RL training kit zip.
+!training_kit/README.md

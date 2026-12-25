@@ -29,7 +29,8 @@ Repo yalnızca **yapıştırıcıyı ve yamaları** tutar.
 
 | Dosya | Satır | Görevi |
 |---|---|---|
-| `main.py` | 3665 | FastAPI uygulaması: tüm uç noktalar, koşu işleri (`_sim_job`), `nsoran_params` (konfigürasyon → motor parametreleri), kampanya yürütücü, fast tier çağrısı. En büyük dosya; yeni iş genelde buraya değil, ilgili modüle yazılmalı. |
+| `main.py` | 2400 | FastAPI uygulaması: tüm uç noktalar, koşu işleri (`_sim_job`), kampanya yürütücü, fast tier çağrısı. En büyük dosya; yeni iş genelde buraya değil, ilgili modüle yazılmalı. |
+| `scenario_params.py` | 1290 | `nsoran_params`: konfigürasyon → motor parametreleri (yerleşim, binalar, UE'leri bina dışına ve hücrelerden uzağa itme, slice/anten/uyku ayarları). Web'e bağımlı değil; RL eğitim kiti de bunu taşır. `main` tüm isimleri yeniden dışa aktarır. |
 | `schema.py` | 2048 | `NSGSimulationConfig` Pydantic v2 şeması: hücreler, UE grupları, binalar, anomaliler, slice'lar, alan, ayarlar. `TIER_SCOPED`: hangi alanı hangi katmanın okuduğu ve nedeni. |
 | `engine_envelope.py` | 757 | **Kural kitabı**: motorun doğrulanmış çalışma zarfı (hücre 1–16, UE 1–150, hücre başına 2–30 UE, 10–50 MHz, 600 MHz–60 GHz…). Aynı sabitler hem kıstırmayı hem LLM talimatını besler. |
 | `llm_agent.py` | 583 | LangChain + OpenRouter ajanı: senaryo üretimi/düzenleme (config modeli `anthropic/claude-opus-5`, metin modeli `anthropic/claude-haiku-4.5`; `NSG_CONFIG_MODEL` / `NSG_TEXT_MODEL` ile değişir). İçe aktarılırken anahtar yoksa hata verir. |

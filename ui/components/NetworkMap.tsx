@@ -11,13 +11,23 @@
  * v3 "Trust & area": measure tool (click two points → metres), the sim area drawn
  * as a rectangle, anchor ANY location (map centre or place search, not just presets),
  * and co-located sectors grouped into one site marker so they don't stack or scatter.
+ *
+ * v4 "Station map": real coverage instead of power-scaled circles — the backend's
+ * best-server grid (RSRP, SINR, which cell serves where) drawn under the markers;
+ * antenna sectors from azimuth/beamwidth; one colour per cell shared by its
+ * marker, its sector, its best-server area and the live UEs it serves; live cell
+ * state (asleep/waking, load); a legend; per-cell details in the selection panel.
  */
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Move, Building2, Loader2, Ruler, Crosshair, Search, X } from 'lucide-react';
-import type { NSGSimulationConfig, Building, BuildingType, BaseStation } from '@/types/nsg';
+import { MapPin, Move, Building2, Loader2, Ruler, Crosshair, Search, X, Layers, RefreshCw } from 'lucide-react';
+import type { NSGSimulationConfig, Building, BuildingType, BaseStation, NsOranLiveCell } from '@/types/nsg';
 import { useNSGStore } from '@/store/useNSGStore';
+import {
+  cellColor, engineCellToIndex, isDirectional, sectorPolygonMeters, coverageGrid, renderCoverage,
+  cellCoverageStats, coverageSignature, SINR_MIN_DB, SINR_MAX_DB, type CoverageMode,
+} from '@/utils/stationMap';
 
 interface Anchor { name: string; lat: number; lon: number }
 
@@ -148,10 +158,35 @@ function osmElementsToBuildings(elements: OsmWay[], anchor: { lat: number; lon: 
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-function cellIcon(label: string): L.DivIcon {
-  const dot = '<div style="width:24px;height:24px;border-radius:50%;background:#14b8a6;border:2px solid #0f766e;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:12px;">📡</div>';
-  const tag = `<span style="margin-top:2px;font-size:10px;font-weight:700;color:#fff;background:rgba(20,184,166,.92);padding:1px 5px;border-radius:4px;white-space:nowrap;">${esc(label)}</span>`;
-  return L.divIcon({ html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">${dot}${tag}</div>`, className: '', iconSize: [0, 0] });
+/** Sector wedge length: a fixed share of the sim area (not a range). */
+function wedgeLengthM(area: { x_min: number; x_max: number; y_min: number; y_max: number }): number {
+  return Math.max(60, Math.min(400, 0.12 * Math.min(area.x_max - area.x_min, area.y_max - area.y_min)));
+}
+
+/**
+ * A map pane that ignores the pointer, created on first use. Panes order the
+ * layers: 'coverage' (350) sits over the tiles and under buildings/sectors
+ * (overlay pane, 400); 'cellstate' (650) sits over the site markers (600),
+ * which would otherwise hide a live cell's asleep/waking ring.
+ */
+function ensurePane(map: L.Map, name: string, z: number): HTMLElement {
+  const existing = map.getPane(name);
+  if (existing) return existing;
+  const p = map.createPane(name);
+  p.style.zIndex = String(z);
+  p.style.pointerEvents = 'none';
+  return p;
+}
+
+/** Site marker. `colors` = one per sector on this mast, in config order, so a
+ *  three-sector site shows the three colours its sectors and areas use. */
+function cellIcon(label: string, colors: string[]): L.DivIcon {
+  const bg = colors.length > 1
+    ? `conic-gradient(${colors.map((c, i) => `${c} ${(i * 360) / colors.length}deg ${((i + 1) * 360) / colors.length}deg`).join(',')})`
+    : colors[0];
+  const dot = `<div style="width:24px;height:24px;border-radius:50%;background:${bg};border:2px solid #09090b;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:12px;">📡</div>`;
+  const tag = `<span style="margin-top:2px;font-size:10px;font-weight:700;color:#fff;background:rgba(9,9,11,.85);border:1px solid ${colors[0]};padding:1px 5px;border-radius:4px;white-space:nowrap;">${esc(label)}</span>`;
+  return L.divIcon({ html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-12px);">${dot}${tag}</div>`, className: '', iconSize: [0, 0] });
 }
 
 function ueIcon(label: string): L.DivIcon {
@@ -202,6 +237,15 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
   };
   const setConfig = useNSGStore(s => s.setConfig);
   const liveKpm = useNSGStore(s => s.ricRealKpm);   // REAL UEs (live session)
+  const heatmapData = useNSGStore(s => s.heatmapData);
+  const runCoverage = useNSGStore(s => s.runSimulation);
+  const coverageBusy = useNSGStore(s => s.isSimulating);
+
+  // Coverage overlay: which quantity, and what config it was computed for.
+  const [coverageMode, setCoverageMode] = useState<CoverageMode | 'off'>('server');
+  const [coverageSig, setCoverageSig] = useState<string | null>(null);
+  const [coverageErr, setCoverageErr] = useState<string | null>(null);
+  const coverageLayerRef = useRef<L.LayerGroup | null>(null);
 
   // Latest config/anchor for handlers (avoids stale closures across redraws).
   const configRef = useRef(config); configRef.current = config;
@@ -281,6 +325,9 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
     );
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    ensurePane(map, 'coverage', 350);
+    ensurePane(map, 'cellstate', 650);
+    coverageLayerRef.current = L.layerGroup().addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     measureLayerRef.current = L.layerGroup().addTo(map);
     selectionLayerRef.current = L.layerGroup().addTo(map);
@@ -312,7 +359,7 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
     });
 
     setTimeout(() => map.invalidateSize(), 0);
-    return () => { map.remove(); mapRef.current = null; layerRef.current = null; measureLayerRef.current = null; selectionLayerRef.current = null; liveLayerRef.current = null; };
+    return () => { map.remove(); mapRef.current = null; layerRef.current = null; measureLayerRef.current = null; selectionLayerRef.current = null; liveLayerRef.current = null; coverageLayerRef.current = null; };
   }, []);
 
   // Draw sim area + buildings + cells + UEs whenever the config or anchor changes.
@@ -414,21 +461,39 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
       const g = groups.get(k);
       if (g) g.push(bs); else groups.set(k, [bs]);
     }
+    // Sector wedges show where each antenna points (azimuth, horizontal
+    // beamwidth). Their LENGTH is a fixed share of the sim area, not a range —
+    // range is what the coverage layer shows. Omni cells get no wedge.
+    const wedgeM = wedgeLengthM(area);
+    const indexOf = new Map(config.base_stations.map((b, i) => [b.id, i]));
     for (const grp of groups.values()) {
       const lead = grp[0];
       const ll = metersToLatLon(lead.position.x, lead.position.y, anchor);
       pts.push(ll);
-      const rings: L.Circle[] = [];
+      const wedges: { poly: L.Polygon; bs: BaseStation }[] = [];
       grp.forEach(bs => {
-        const r = Math.max(80, 120 + (bs.radio.tx_power_dbm - 40) * 25);
-        rings.push(L.circle(ll, { radius: r, color: '#14b8a6', weight: 1, opacity: 0.4, fillColor: '#14b8a6', fillOpacity: 0.08 }).addTo(layer));
+        if (!isDirectional(bs)) return;
+        const color = cellColor(indexOf.get(bs.id) ?? 0);
+        const a = bs.radio.antenna;
+        const poly = sectorPolygonMeters(bs.position.x, bs.position.y, a.azimuth_deg, a.horizontal_beamwidth_deg || 65, wedgeM)
+          .map(p => metersToLatLon(p.x, p.y, anchor));
+        wedges.push({ bs, poly: L.polygon(poly, { color, weight: 1.5, opacity: 0.9, fillColor: color, fillOpacity: 0.22, interactive: false }).addTo(layer) });
       });
+      const colors = grp.map(bs => cellColor(indexOf.get(bs.id) ?? 0));
       const label = grp.length > 1 ? `${siteName(grp)} · ×${grp.length}` : lead.name;
       const ids = grp.map(b => b.id);
-      const m = L.marker(ll, { icon: cellIcon(label), draggable: true }).addTo(layer);
+      const m = L.marker(ll, { icon: cellIcon(label, colors), draggable: true }).addTo(layer);
       m.on('click', () => setSelected({ kind: 'cell', ids, label }));
       m.on('dragstart', () => { setSelected({ kind: 'cell', ids, label }); setDragging(true); });
-      m.on('drag', () => { const p = m.getLatLng(); rings.forEach(r => r.setLatLng(p)); updateReadout(p); });
+      m.on('drag', () => {
+        const p = m.getLatLng(); updateReadout(p);
+        const { x, y } = latLonToMeters(p.lat, p.lng, anchorRef.current);
+        wedges.forEach(({ poly, bs }) => {
+          const a = bs.radio.antenna;
+          poly.setLatLngs(sectorPolygonMeters(x, y, a.azimuth_deg, a.horizontal_beamwidth_deg || 65, wedgeM)
+            .map(q => metersToLatLon(q.x, q.y, anchorRef.current)));
+        });
+      });
       m.on('dragend', () => { setDragging(false); commitDrag(ids, 'cell', m); });
     }
 
@@ -451,24 +516,101 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
   // coordinates, so they anchor with the same transform as the design markers.
   // Own layer + colour = serving cell, so handovers show as colour flips while
   // the dots walk the map with the sim's actual random-walk motion.
+  //
+  // A UE takes the colour of the cell serving it — the same colour as that
+  // cell's marker, sector and best-server area — and a faint line to it, so
+  // "who serves whom" and handovers read at a glance. Engine cell ids are the
+  // config index + CELL_BASE (utils/stationMap.ts).
   useEffect(() => {
     const ll = liveLayerRef.current;
     if (!ll) return;
     ll.clearLayers();
-    const palette = ['#14b8a6', '#38bdf8', '#a78bfa', '#fbbf24', '#f43f5e', '#34d399', '#f97316'];
+    const cells = config.base_stations;
+    const cellLabel = (cell?: number) => {
+      const i = engineCellToIndex(cell, cells.length);
+      return i >= 0 ? cells[i].name : `cell ${cell ?? '?'}`;
+    };
     for (const u of liveKpm?.ues ?? []) {
       if (u.x == null || u.y == null) continue;
-      const color = palette[(u.cell ?? 0) % palette.length];
-      L.circleMarker(metersToLatLon(u.x, u.y, anchor), {
+      const i = engineCellToIndex(u.cell, cells.length);
+      const color = i >= 0 ? cellColor(i) : '#71717a';
+      const p = metersToLatLon(u.x, u.y, anchor);
+      if (i >= 0) {
+        const c = cells[i].position;
+        L.polyline([p, metersToLatLon(c.x, c.y, anchor)], { color, weight: 1.5, opacity: 0.7, interactive: false }).addTo(ll);
+      }
+      L.circleMarker(p, {
         radius: 5, color: '#09090b', weight: 1.5, fillColor: color, fillOpacity: 1,
         interactive: true,
       }).bindTooltip(
-        `UE ${u.imsi}${u.slice ? ` · ${u.slice}` : ''} — cell ${u.cell ?? '?'}` +
+        `UE ${u.imsi}${u.slice ? ` · ${u.slice}` : ''} — ${esc(cellLabel(u.cell))}` +
+        `${u.sinr != null ? ` · SINR ${u.sinr.toFixed(1)} dB` : ''}` +
         `${u.thp_kbps != null ? ` · ${(u.thp_kbps / 1000).toFixed(1)} Mbps` : ''}`,
         { direction: 'top' },
       ).addTo(ll);
     }
-  }, [liveKpm, anchor]);
+    // Cell state ring: grey dashed = asleep, amber = waking. Awake cells get
+    // none, so a ring always means "this cell is not serving normally".
+    if (mapRef.current) ensurePane(mapRef.current, 'cellstate', 650);
+    for (const lc of liveKpm?.cells ?? []) {
+      const i = engineCellToIndex(lc.cell, cells.length);
+      if (i < 0) continue;
+      const st = lc.sleep_state;
+      if (st !== 'asleep' && st !== 'waking') continue;
+      const bs = cells[i];
+      const c = bs.position;
+      const ringColor = st === 'asleep' ? '#3f3f46' : '#f59e0b';
+      L.circleMarker(metersToLatLon(c.x, c.y, anchor), {
+        radius: 17, color: ringColor, weight: 3,
+        dashArray: st === 'asleep' ? '4,4' : undefined, fill: false, interactive: false, pane: 'cellstate',
+      }).addTo(ll);
+      // On a multi-sector mast the ring alone can't say WHICH sector is down:
+      // grey out that sector's wedge too.
+      if (isDirectional(bs)) {
+        const a = bs.radio.antenna;
+        const poly = sectorPolygonMeters(c.x, c.y, a.azimuth_deg, a.horizontal_beamwidth_deg || 65, wedgeLengthM(config.area))
+          .map(p => metersToLatLon(p.x, p.y, anchor));
+        L.polygon(poly, {
+          color: ringColor, weight: 2, dashArray: st === 'asleep' ? '4,4' : undefined,
+          fillColor: '#27272a', fillOpacity: st === 'asleep' ? 0.55 : 0.2, interactive: false, pane: 'cellstate',
+        }).addTo(ll);
+      }
+    }
+  }, [liveKpm, anchor, config]);
+
+  // A coverage grid arriving is recorded against the config it was computed
+  // for, so moving a cell afterwards marks the overlay stale instead of letting
+  // it describe a network that no longer exists.
+  useEffect(() => {
+    setCoverageSig(heatmapData.length ? coverageSignature(configRef.current) : null);
+  }, [heatmapData]);
+  const coverageStale = coverageSig != null && coverageSig !== coverageSignature(config);
+  const hasCellField = heatmapData.length > 0 && heatmapData[0].cell != null;
+
+  // Coverage raster as an image overlay in its own pane.
+  useEffect(() => {
+    const cl = coverageLayerRef.current;
+    if (!cl) return;
+    cl.clearLayers();
+    if (coverageMode === 'off' || !heatmapData.length) return;
+    if (coverageMode !== 'rsrp' && !hasCellField) return;   // old backend: RSRP only
+    const grid = coverageGrid(heatmapData);
+    if (!grid) return;
+    if (mapRef.current) ensurePane(mapRef.current, 'coverage', 350);
+    const { canvas, bounds } = renderCoverage(grid, coverageMode, config.base_stations);
+    const sw = metersToLatLon(bounds.xMin, bounds.yMin, anchor);
+    const ne = metersToLatLon(bounds.xMax, bounds.yMax, anchor);
+    L.imageOverlay(canvas.toDataURL(), [sw, ne], {
+      pane: 'coverage', opacity: coverageStale ? 0.3 : 0.55, interactive: false,
+    }).addTo(cl);
+  }, [heatmapData, coverageMode, anchor, config.base_stations, coverageStale, hasCellField]);
+
+  const computeCoverage = async () => {
+    setCoverageErr(null);
+    if (coverageMode === 'off') setCoverageMode('server');
+    try { await runCoverage(); }
+    catch (e) { setCoverageErr(e instanceof Error ? e.message : 'coverage failed'); }
+  };
 
   // Selection highlight ring — its own layer, so selecting doesn't redraw the whole map.
   useEffect(() => {
@@ -587,6 +729,12 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
   const selPos = selCell ? selCell.position : selUe ? selUe.spawn_position : null;
   const selLL = selPos ? metersToLatLon(selPos.x, selPos.y, anchor) : null;
   const selNearB = selCell ? nearestBuilding(selCell.position.x, selCell.position.y, config.buildings) : null;
+  const selCells = selected?.kind === 'cell' ? config.base_stations.filter(b => selected.ids.includes(b.id)) : [];
+  const covStats = hasCellField && !coverageStale ? cellCoverageStats(heatmapData) : null;
+  const liveCellOf = (id: string): NsOranLiveCell | undefined => {
+    const i = config.base_stations.findIndex(b => b.id === id);
+    return liveKpm?.cells?.find(c => engineCellToIndex(c.cell, config.base_stations.length) === i);
+  };
   const nudgeBtn = 'px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-300 transition-colors';
 
   return (
@@ -596,7 +744,7 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
       {/* Live drag readout (metres + nearest building) */}
       <div
         ref={readoutRef}
-        className={`absolute bottom-12 left-3 z-[500] bg-sky-500/15 border border-sky-500/50 rounded-md px-2 py-1 text-[10px] font-mono text-sky-200 backdrop-blur pointer-events-none transition-opacity ${dragging ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute top-3 left-1/2 -translate-x-1/2 z-[600] bg-sky-500/15 border border-sky-500/50 rounded-md px-2 py-1 text-[10px] font-mono text-sky-200 backdrop-blur pointer-events-none transition-opacity ${dragging ? 'opacity-100' : 'opacity-0'}`}
       />
 
       {/* Fine-placement panel for the selected cell / UE */}
@@ -617,6 +765,39 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
             </div>
           ))}
           <div className="text-[9.5px] text-zinc-500 font-mono mt-1">{selLL[0].toFixed(5)}, {selLL[1].toFixed(5)}</div>
+          {selCells.map(bs => {
+            const i = config.base_stations.indexOf(bs);
+            const a = bs.radio.antenna;
+            const st = covStats?.get(bs.id);
+            const lc = liveCellOf(bs.id);
+            return (
+              <div key={bs.id} className="mt-2 pt-2 border-t border-zinc-800 text-[10px] leading-relaxed text-zinc-400">
+                <div className="flex items-center gap-1.5 font-bold text-zinc-200">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: cellColor(i) }} />
+                  <span className="truncate">{bs.name}</span>
+                </div>
+                <div>{bs.radio.band.label} · {bs.radio.band.frequency_mhz} MHz · {bs.radio.band.bandwidth_mhz} MHz bw</div>
+                <div>{bs.radio.tx_power_dbm} dBm · mast {bs.position.z} m</div>
+                <div>
+                  {a.type === 'isotropic' ? 'omni antenna' : `${a.type} · az ${a.azimuth_deg}° · bw ${a.horizontal_beamwidth_deg || 65}° · tilt ${a.tilt_deg}°`}
+                </div>
+                {st && (
+                  <div className="text-teal-300/90">
+                    serves {st.sharePct.toFixed(0)}% of area
+                    {st.meanSinr != null && ` · SINR ${st.meanSinr.toFixed(1)} dB`}
+                    {st.poorPct != null && st.poorPct > 0 && ` · ${st.poorPct.toFixed(0)}% < 0 dB`}
+                  </div>
+                )}
+                {lc && (
+                  <div className="text-sky-300/90">
+                    live: {lc.ues} UE · {(lc.thp_kbps / 1000).toFixed(1)} Mbps · PRB {lc.prb.toFixed(0)}
+                    {lc.power_w != null && ` · ${lc.power_w.toFixed(0)} W`}
+                    {lc.sleep_state && lc.sleep_state !== 'awake' && ` · ${lc.sleep_state}`}
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {selCell && config.buildings.length > 0 && (
             <button
               onClick={snapToNearestBuilding}
@@ -644,7 +825,37 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
             {importMsg ?? `${config.buildings.length} buildings in scenario`}
           </span>
         )}
+        <div className="flex items-center gap-1 bg-zinc-900/90 border border-zinc-700 rounded-lg px-1.5 py-1 backdrop-blur">
+          <Layers className="w-3.5 h-3.5 text-teal-400 mx-0.5 shrink-0" />
+          {([['off', 'Off'], ['server', 'Best cell'], ['sinr', 'SINR'], ['rsrp', 'RSRP']] as const).map(([m, label]) => (
+            <button
+              key={m}
+              onClick={() => setCoverageMode(m)}
+              disabled={m !== 'off' && m !== 'rsrp' && heatmapData.length > 0 && !hasCellField}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors disabled:opacity-30 ${coverageMode === m ? 'bg-teal-600/80 text-white' : 'text-zinc-400 hover:text-zinc-100'}`}
+            >{label}</button>
+          ))}
+          <button
+            onClick={computeCoverage}
+            disabled={coverageBusy}
+            title="Compute coverage for the current layout"
+            className="ml-0.5 flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-200 disabled:opacity-50"
+          >
+            {coverageBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+            {heatmapData.length ? 'Update' : 'Compute'}
+          </button>
+        </div>
+        {(coverageStale || coverageErr || !heatmapData.length) && coverageMode !== 'off' && (
+          <span className={`max-w-[280px] border rounded-md px-2 py-0.5 text-[10px] leading-snug backdrop-blur ${coverageErr || coverageStale ? 'bg-amber-950/80 border-amber-700/60 text-amber-300' : 'bg-zinc-900/85 border-zinc-700 text-zinc-400'}`}>
+            {coverageErr ? `Coverage failed: ${coverageErr}`
+              : coverageStale ? 'Layout changed — coverage is outdated, press Update'
+              : 'No coverage yet — press Compute'}
+          </span>
+        )}
       </div>
+
+      <MapLegend mode={coverageMode} cells={config.base_stations} live={!!liveKpm?.ues?.length}
+                 hasCoverage={heatmapData.length > 0} />
 
       {/* Top-right: location (presets + centre + search) */}
       <div className="absolute top-3 right-3 z-[500] flex flex-col items-end gap-1.5">
@@ -711,6 +922,68 @@ export default function NetworkMap({ config }: { config: NSGSimulationConfig }) 
             : <><Move className="w-3 h-3 text-teal-400 shrink-0" /> Drag a cell or UE to reposition</>}
         </span>
       </div>
+    </div>
+  );
+}
+
+/** Gradient swatch for a continuous scale. */
+function Scale({ from, mid, to, left, right }: { from: string; mid: string; to: string; left: string; right: string }) {
+  return (
+    <div>
+      <div className="h-2 w-40 rounded-sm" style={{ background: `linear-gradient(90deg, ${from}, ${mid}, ${to})` }} />
+      <div className="flex justify-between w-40 text-[9px] text-zinc-500 font-mono mt-0.5"><span>{left}</span><span>{right}</span></div>
+    </div>
+  );
+}
+
+/** What the colours on the map mean, for the layers currently shown. */
+function MapLegend({ mode, cells, live, hasCoverage }: {
+  mode: CoverageMode | 'off'; cells: BaseStation[]; live: boolean; hasCoverage: boolean;
+}) {
+  const [open, setOpen] = useState(true);
+  const showCells = cells.length > 0 && cells.length <= 16;
+  return (
+    <div className="absolute bottom-12 left-3 z-[500] max-w-[230px] bg-zinc-900/90 border border-zinc-700 rounded-lg backdrop-blur text-[10px] text-zinc-300">
+      <button onClick={() => setOpen(v => !v)} className="w-full flex items-center justify-between px-2 py-1 font-bold text-zinc-400 uppercase tracking-wide text-[9px]">
+        Legend <span>{open ? '–' : '+'}</span>
+      </button>
+      {open && (
+        <div className="px-2 pb-2 flex flex-col gap-1.5">
+          {hasCoverage && mode === 'rsrp' && (
+            <div><div className="text-zinc-400 mb-0.5">Signal strength (RSRP)</div>
+              <Scale from="#ef4444" mid="#eab308" to="#22c55e" left="−120 dBm" right="−60 dBm" /></div>
+          )}
+          {hasCoverage && mode === 'sinr' && (
+            <div><div className="text-zinc-400 mb-0.5">Signal quality (SINR)</div>
+              <Scale from="#ef4444" mid="#eab308" to="#22c55e" left={`${SINR_MIN_DB} dB`} right={`${SINR_MAX_DB} dB`} /></div>
+          )}
+          {hasCoverage && mode === 'server' && (
+            <div className="text-zinc-400">Area colour = the cell serving it best; faded = weak signal</div>
+          )}
+          {showCells && (
+            <div className="flex flex-col gap-0.5">
+              {cells.map((c, i) => (
+                <div key={c.id} className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: cellColor(i) }} />
+                  <span className="truncate">{c.name}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-col gap-0.5 text-zinc-400">
+            {cells.some(isDirectional) && (
+              <div className="flex items-center gap-1.5"><span className="w-0 h-0 border-l-[6px] border-r-[6px] border-b-[10px] border-l-transparent border-r-transparent border-b-teal-400/70 shrink-0" />
+                sector = antenna direction & beamwidth (length is not range)</div>
+            )}
+            <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 shrink-0 bg-amber-500/30 border border-amber-500/60" /> building</div>
+            {live && <>
+              <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0 border border-zinc-950 bg-zinc-300" /> live UE, coloured by serving cell</div>
+              <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0 border-2 border-dashed border-zinc-400" /> cell asleep (its sector greyed)</div>
+              <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0 border-2 border-amber-400" /> cell waking</div>
+            </>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

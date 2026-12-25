@@ -65,7 +65,8 @@ Repo yalnızca **yapıştırıcıyı ve yamaları** tutar.
 | `components/model-preview.tsx` | Sekmeler: **visual**, **config**, **guardrails** (Sim Rules), **analytics**, **ric**, **compare**, **campaign** |
 | `components/chat-interface.tsx`, `ConfigDiffViewer.tsx` | AI sohbeti ve önerilen değişikliğin farkı (kabul/ret) |
 | `components/NetworkCanvas.jsx`, `nodes/*` | React Flow topoloji kanvası (CellNode, UENode, LiveUeNode, ObstacleNode) |
-| `components/NetworkMap.tsx` | Leaflet + OpenStreetMap harita görünümü (tasarım katmanı; motorlar metre tabanlı kalır) |
+| `components/NetworkMap.tsx` | Leaflet + OpenStreetMap istasyon haritası (tasarım katmanı; motorlar metre tabanlı kalır): gerçek kapsama katmanı (en iyi hücre / SINR / RSRP, `heatmapData`'dan), azimut/hüzme genişliğinden anten sektörleri, hücre başına ortak renk, canlı hücre durumu (uyuyor/uyanıyor), lejant ve hücre bilgi paneli |
+| `utils/stationMap.ts` | Haritanın saf yardımcıları: hücre paleti, motor hücre no → config sırası (`CELL_BASE=2`), sektör dilimi, kapsama rasteri, hücre başına kapsama istatistiği |
 | `components/ConfigEditor.jsx`, `SimulationRules.jsx` | Form editörü ve simülasyon kuralları |
 | `components/CoverageMap.tsx`, `HeatmapOverlay.tsx` | RSRP kapsama haritası |
 | `components/RicTestConsole.tsx`, `RicRealEngine.tsx`, `RicTopology.tsx`, `RicRealTopology.tsx`, `RicDataView.tsx`, `ManualRcControl.tsx` | RIC Test: analitik ve gerçek motor konsolları, canlı topoloji, veri görünümü, elle kontrol |

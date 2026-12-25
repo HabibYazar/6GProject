@@ -218,10 +218,12 @@ class ModifyConfigRequest(BaseModel):
 
 
 class RemPoint(BaseModel):
-    """One sampled point from the NS-3 Radio Environment Map (REM)."""
+    """One sampled point of the coverage map (best server)."""
     x: float
     y: float
     rsrp: float
+    cell: str | None = None     # best-server cell id
+    sinr: float | None = None   # dB, from that cell, others as interference
 
 
 class SimulationRunResult(BaseModel):

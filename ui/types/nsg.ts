@@ -250,6 +250,8 @@ export interface RemPoint {
   x: number;     // meters East from origin
   y: number;     // meters North from origin
   rsrp: number;  // dBm
+  cell?: string; // best-server cell id
+  sinr?: number; // dB from the best server, other cells as interference
 }
 
 export interface SimulationRunResult {

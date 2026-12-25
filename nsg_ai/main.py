@@ -16,11 +16,8 @@ Three parallel simulation paths coexist here:
   │       "why not the legacy NS-3 engine" rationale.                          │
   └────────────────────────────────────────────────────────────────────────────┘
 
-  ┌─ LIVE METRICS PATH (InfluxDB analytics engine — legacy/unused) ────────────┐
-  │  GET  /live-metrics    InfluxDB KPI query (live analytics stream)          │
+  ┌─ REPORT ───────────────────────────────────────────────────────────────────┐
   │  POST /generate-report LLM executive summary of simulation metrics         │
-  │  GET  /engine-status   Analytics engine health check                       │
-  │  POST /stop            Stop the running simulation                         │
   └────────────────────────────────────────────────────────────────────────────┘
 
   POST /reset   Reinitialise the LLM agent
@@ -3591,107 +3588,8 @@ def training_kit() -> Response:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# LIVE METRICS PATH ENDPOINTS (InfluxDB analytics stream)
+# REPORT ENDPOINT
 # ═══════════════════════════════════════════════════════════════════════════════
-
-_EMPTY_METRICS = {"results": [{"series": []}, {"series": []}, {"series": []}]}
-_INFLUX_BASE   = "http://localhost:29501"
-
-
-@app.get("/live-metrics", dependencies=[Depends(require_user)])
-def get_live_metrics() -> dict:
-    """
-    Pull real-time KPIs from InfluxDB (populated by the analytics engine).
-    Returns empty series when no simulation is running.
-
-    Note: this endpoint is tied to the live analytics path.
-    For NS-3 path metrics, parse the remPoints.npy output directly.
-    """
-    try:
-        status = requests.get(
-            f"{_INFLUX_BASE}/sba/tests/status/current", timeout=2
-        )
-        db_name = status.json().get("id")
-        if not db_name:
-            return _EMPTY_METRICS
-
-        q = (
-            'SELECT '
-            'last("DRB.UEThpDl") AS tput, '
-            'last("PEE.AvgPower") AS power, '
-            'last("RRU.PrbUsedDl") AS prb_u, '
-            'last("RRU.PrbAvailDl") AS prb_a, '
-            'last("Viavi.QoS.Score") AS qos, '
-            'last("RRC.ConnMean") AS conn_ues, '
-            'last("Viavi.PEE.EnergyEfficiency") AS energy_eff, '
-            'last("Viavi.UE.Rsrp") AS rsrp, '
-            'last("MM.HoExeInterSucc") AS ho_inter, '
-            'last("MM.HoExeIntraSucc") AS ho_intra '
-            'FROM "CellReports"'
-        )
-        res = requests.get(
-            f"{_INFLUX_BASE}/sba/influx/query",
-            params={"db": db_name, "q": q},
-            timeout=5,
-        )
-        if res.status_code != 200:
-            return _EMPTY_METRICS
-
-        outer   = res.json().get("results", [])
-        if not outer or "series" not in outer[0]:
-            return _EMPTY_METRICS
-
-        series = outer[0]["series"][0]
-        cols   = series["columns"]
-        vals   = series["values"][0]
-
-        def v(name: str) -> float:
-            return vals[cols.index(name)] if name in cols else 0.0
-
-        tput       = v("tput")
-        power_mw   = v("power")
-        prb_u      = v("prb_u")
-        prb_a      = v("prb_a")
-        raw_qos    = float(v("qos") or 100)
-        conn_ues   = v("conn_ues")
-        energy_eff = v("energy_eff")
-        rsrp       = v("rsrp")
-        handover   = int(v("ho_inter") + v("ho_intra"))
-
-        power_dbm = 10 * math.log10(power_mw) if power_mw > 0 else 0.0
-        prb_pct   = (prb_u / prb_a * 100) if prb_a > 0 else 0.0
-
-        # Composite QoS formula (throughput + load + raw score)
-        tput_score = min((tput / 0.5) * 100, 100)
-        load_score = 100 - max(0.0, (prb_pct - 70) * 3.3)
-        qos = max(5.0, min(tput_score * 0.45 + load_score * 0.45 + raw_qos * 0.1, 100.0))
-
-        return {
-            "results": [{
-                "series": [{
-                    "columns": [
-                        "time", "tput", "power", "prb", "qos",
-                        "conn_ues", "energy_eff", "rsrp", "handover",
-                    ],
-                    "values": [[
-                        vals[0],
-                        round(tput, 3),
-                        round(power_dbm, 1),
-                        round(prb_pct, 1),
-                        round(qos, 1),
-                        int(conn_ues or 0),
-                        round(energy_eff or 0, 2),
-                        round(rsrp or 0, 1),
-                        handover,
-                    ]],
-                }],
-            }, {"series": []}, {"series": []}],
-        }
-
-    except Exception as exc:
-        print(f"[live-metrics] {exc}")
-        return _EMPTY_METRICS
-
 
 @app.post("/generate-report", dependencies=[Depends(require_user)])
 def generate_report(metrics: ReportMetrics) -> dict:
@@ -3787,29 +3685,6 @@ async def engine_pool_status() -> dict:
     return {"configured": p.size, "alive": alive, "instances": instances,
             "runs_in_flight": in_flight,
             "concurrent_runs": max(1, alive)}
-
-
-@app.get("/engine-status", dependencies=[Depends(require_user)])
-def get_engine_status() -> dict:
-    """Analytics engine health check."""
-    try:
-        res = requests.get(
-            f"{_INFLUX_BASE}/sba/tests/status/current", timeout=2
-        )
-        return res.json()
-    except Exception:
-        return {"status": "offline"}
-
-
-@app.post("/stop", dependencies=[Depends(require_user)])
-def stop_engine() -> dict:
-    """Stop the currently running simulation."""
-    for path in ["/sba/tests/run", "/sba/tests/status/all"]:
-        try:
-            requests.delete(f"{_INFLUX_BASE}{path}", timeout=5)
-        except Exception:
-            pass
-    return {"status": "success"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

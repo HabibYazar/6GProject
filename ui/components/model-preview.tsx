@@ -23,7 +23,6 @@ import RunTimeline from './RunTimeline'
 
 import { useNSGStore, selectConfig, selectIsSimulating, selectHeatmapData, selectRicStatus, selectActiveTab, selectConfigReviewSignal } from '@/store/useNSGStore'
 import { canvasNodeToConfigPatch, canvasToSim, simFromNodeAnchor } from '@/utils/flowMapper'
-import { stopSimulation as stopSim } from '@/lib/api'
 import type { NSGSimulationConfig } from '@/types/nsg'
 
 // The canvas historically offered display names ("Manhattan", "short range",
@@ -113,10 +112,11 @@ export function ModelPreview({ isChatOpen, onToggleChat }: { isChatOpen?: boolea
     }
   }
 
-  const handleStopScenario = async () => {
+  // Local only: the backend /stop endpoint called a long-gone analytics
+  // service and halted nothing, so it was removed.
+  const handleStopScenario = () => {
     setIsSimulationActive(false)
-    toast({ title: "Simulation Stopped", description: "Engine halted." })
-    try { await stopSim() } catch (e) { console.error(e) }
+    toast({ title: "Simulation Stopped", description: "Live view stopped." })
   }
 
   const handleNetworkUpdate = (updates: Array<{

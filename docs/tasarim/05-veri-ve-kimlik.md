@@ -50,9 +50,13 @@ elle gözden geçirin; autogenerate her şeyi yakalamaz. Nasıl çalıştırıla
 | `NSG_AUTH_SECRET` | boş | JWT imza anahtarı. Dağıtımda rastgele üretilir; değişirse mevcut token'lar geçersizleşir. |
 | `NSG_AUTH_REQUIRED` | `0` | `1` ise giriş zorunlu. Dağıtım paketi `1` kullanır. |
 | `NSG_AUTH_TOKEN_TTL_HOURS` | `12` | Token ömrü |
-| `OPENROUTER_API_KEY` | — (zorunlu) | LLM erişimi. **Tanımlı değilse backend açılmaz** (`llm_agent` içe aktarılırken hata verir). |
-| `NSG_CONFIG_MODEL` | `anthropic/claude-opus-5` | Konfigürasyon üreten model (OpenRouter adı) |
+| `OPENROUTER_API_KEY` | boş | OpenRouter anahtarı. Yoksa (ve yerel model de ayarlı değilse) yalnız AI özellikleri kapanır; backend açılır. |
+| `NSG_CONFIG_MODEL` | `anthropic/claude-opus-5` | Konfigürasyon üreten model (sunucudaki adıyla, ör. `qwen3.5:35b`) |
 | `NSG_TEXT_MODEL` | `anthropic/claude-haiku-4.5` | Metin / özet modeli |
+| `NSG_LLM_BASE_URL` | OpenRouter | OpenAI uyumlu LLM sunucusu, ör. Ollama: `http://172.20.0.1:11435/v1` |
+| `NSG_LLM_API_KEY` | `OPENROUTER_API_KEY` | O sunucunun anahtarı; yerel sunucu anahtar istemiyorsa boş bırakın |
+| `NSG_LLM_REASONING_EFFORT` | boş | Olduğu gibi gönderilir; `none` qwen3'ün düşünme çıktısını kapatır |
+| `NSG_LLM_TIMEOUT` | kütüphane varsayılanı | LLM çağrısı başına saniye; büyük yerel model için `600` |
 | `NSG_NSORAN_URL` | `http://localhost:8090` | Motorun toplu doğrulama API'si (compose'da `http://engine:8090`) |
 | `NSG_NSORAN_LIVE` | `127.0.0.1:8091` | Motorun canlı köprüsü (compose'da `engine:8091`) |
 | `NSG_ENGINE_POOL` | boş → `NSG_NSORAN_LIVE` | Kampanya için canlı köprü adresleri, virgülle. Her adres aynı anda **bir** koşu alır. |
@@ -63,7 +67,7 @@ elle gözden geçirin; autogenerate her şeyi yakalamaz. Nasıl çalıştırıla
 
 Dağıtım paketindeki karşılıkları: `.env` (DB parolası, auth anahtarı, zorunluluk,
 isteğe bağlı `NSG_ENGINE_IMAGE` / `NSG_ENGINE_POOL`) ve `nsg_ai.env`
-(`OPENROUTER_API_KEY`). İkisi de `install.sh` tarafından yazılır. Bkz.
+(`OPENROUTER_API_KEY` ya da `NSG_LLM_*`). İkisi de `install.sh` tarafından yazılır. Bkz.
 [09](09-kurulum-ve-isletim.md).
 
 ## Yedekleme ve geri yükleme

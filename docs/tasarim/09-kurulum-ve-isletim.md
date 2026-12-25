@@ -38,9 +38,50 @@ sudo ./install.sh
 
 İki kez çalıştırmak güvenlidir.
 
-**OpenRouter anahtarı zorunludur:** backend onsuz açılmaz. `sudo
-OPENROUTER_API_KEY=... ./install.sh` ile ya da sorulduğunda verilir. İnternet
-yoksa anahtar geçersiz de olabilir; yalnız AI sohbeti çalışmaz.
+**LLM ayarı isteğe bağlıdır:** OpenRouter anahtarı `sudo OPENROUTER_API_KEY=...
+./install.sh` ile ya da sorulduğunda verilir. Anahtar yoksa backend yine açılır,
+yalnız AI sohbeti ve AI ile senaryo üretimi çalışmaz. İnternetsiz makinede yerel
+model kullanın (aşağıda).
+
+### Yerel LLM (Ollama)
+
+Ollama host'ta çalışır ve yalnız `127.0.0.1:11434`'ü dinler; backend konteyneri
+oraya doğrudan ulaşamaz. Repodaki köprü, Docker ağının geçidinden (gateway)
+Ollama'ya yönlendirir:
+
+```bash
+GW=$(docker inspect nsg-backend-1 --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}')
+python3 ollama_docker_bridge.py "$GW" &      # GW:11435 -> 127.0.0.1:11434
+```
+
+Senaryo üretim promptu yaklaşık 12k token, Ollama'nın varsayılan bağlamından
+büyük. `sudo systemctl edit ollama` ile şunu ekleyip `sudo systemctl restart
+ollama` yapın:
+
+```ini
+[Service]
+Environment="OLLAMA_CONTEXT_LENGTH=32768"
+```
+
+Sonra `nsg_ai/.env` (pakette `nsg_ai.env`):
+
+```bash
+NSG_LLM_BASE_URL=http://<GW>:11435/v1
+NSG_CONFIG_MODEL=qwen3.5:35b
+NSG_TEXT_MODEL=qwen3.5:35b
+NSG_LLM_REASONING_EFFORT=none
+NSG_LLM_TIMEOUT=600
+```
+
+ve `docker compose up -d backend`. Yerel modelin geçerli senaryo üretip
+üretmediğini ölçmek için:
+
+```bash
+docker run --rm --network host -v "$PWD/tools:/app/tools" --workdir /app \
+  --entrypoint python nsg-backend tools/llm_quality_compare.py --models qwen
+```
+
+(image adını `docker images` ile kontrol edin.)
 
 ## Servisler
 
@@ -114,8 +155,8 @@ volume'undadır. `docker compose down -v` onu **siler**.
 |---|---|
 | `install.sh`: "tarayıcı yolu … açılmıyor" | Konteynerler ayakta ama makineden yayınlanan porta ulaşılamıyor. `sudo docker compose ps` ile port eşlemesine bakın. Güvenlik duvarı ya da Docker ağ ayarı olabilir. |
 | Arayüz "Failed to fetch" | Backend ayakta mı (`compose ps`)? Arayüz `http://localhost:8000`'e gidiyor: tarayıcının açıldığı makinede backend var mı? |
-| Backend sürekli yeniden başlıyor | `compose logs backend`. En sık neden: `OPENROUTER_API_KEY` yok ya da veritabanı adresi yanlış. |
-| AI sohbet cevap vermiyor | İnternet yok ya da anahtar geçersiz. Diğer özellikler etkilenmez. |
+| Backend sürekli yeniden başlıyor | `compose logs backend`. En sık neden: veritabanı adresi yanlış. |
+| AI sohbet cevap vermiyor | İnternet yok ya da anahtar geçersiz. Yerel modelde: köprü çalışıyor mu, `OLLAMA_CONTEXT_LENGTH` yeterli mi ("prompt is longer than the context length")? Diğer özellikler etkilenmez. |
 | Koşu `no_data` / boş | `sudo docker compose exec engine tail -5 /tmp/scn0.log`. Son satır ns-3'ün tam komut satırıdır. |
 | Koşu `busy` | Motor örneği başka bir koşuda. Tek örnek aynı anda tek koşu yapar; havuzu büyütün. |
 | Koşu `truncated` | ns-3 yolda öldü, eldeki KPM gerçek. Bilinen çökmeler: [10](10-bilinen-sinirlar.md#motor-slow-tier). |
